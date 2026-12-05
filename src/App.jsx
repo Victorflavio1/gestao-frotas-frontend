@@ -10,10 +10,12 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import Checklists from './pages/Checklists';
 import Manutencoes from './pages/Manutencoes';
+import Avarias from './pages/Avarias';
 import Multas from './pages/Multas';
 import Pneus from './pages/Pneus';
 import Documentos from './pages/Documentos';
 import CriarUsuario from './pages/CriarUsuario';
+import Relatorios from './pages/Relatorios';
 
 const TODOS_PERFIS = ['MOTORISTA', 'GESTOR', 'ADMIN'];
 const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
@@ -57,6 +59,16 @@ export default function App() {
             <ProtectedRoute niveisPermitidos={TODOS_PERFIS}>
               <Layout>
                 <Manutencoes />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/avarias"
+          element={
+            <ProtectedRoute niveisPermitidos={TODOS_PERFIS}>
+              <Layout>
+                <Avarias />
               </Layout>
             </ProtectedRoute>
           }
@@ -129,6 +141,17 @@ export default function App() {
             <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <CriarUsuario />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/relatorios"
+          element={
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
+              <Layout>
+                <Relatorios />
               </Layout>
             </ProtectedRoute>
           }

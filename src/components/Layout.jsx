@@ -8,9 +8,11 @@ import {
   LayoutDashboard,
   Users,
   AlertOctagon,
+  AlertTriangle,
   Wrench,
   Disc,
   FileText,
+  FileBarChart2,
   UserPlus,
 } from 'lucide-react';
 import './Layout.css'; // Importação das regras de CSS e Responsividade
@@ -119,6 +121,17 @@ export default function Layout({ children }) {
               <Wrench size={18} /> Manutenções
             </button>
 
+            <button
+              onClick={() => navigate('/avarias')}
+              className="nav-btn"
+              style={{
+                backgroundColor:
+                  location.pathname === '/avarias' ? '#2563eb' : '#334155',
+              }}
+            >
+              <AlertTriangle size={18} /> Avarias
+            </button>
+
             {podeGerenciar && (
               <button
                 onClick={() => navigate('/pneus')}
@@ -160,6 +173,19 @@ export default function Layout({ children }) {
 
             {podeGerenciar && (
               <button
+                onClick={() => navigate('/relatorios')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/relatorios' ? '#2563eb' : '#334155',
+                }}
+              >
+                <FileBarChart2 size={18} /> Relatórios
+              </button>
+            )}
+
+            {podeGerenciar && (
+              <button
                 onClick={() => navigate('/criar-usuario')}
                 className="nav-btn"
                 style={{
@@ -169,7 +195,8 @@ export default function Layout({ children }) {
                       : '#334155',
                 }}
               >
-                <UserPlus size={18} />Usuários
+                <UserPlus size={18} />
+                Usuários
               </button>
             )}
           </nav>

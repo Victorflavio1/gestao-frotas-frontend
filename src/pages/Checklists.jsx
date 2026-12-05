@@ -10,8 +10,6 @@ import {
   Plus,
   Trash2,
   Search,
-  CheckCircle2,
-  AlertTriangle,
   X,
   ClipboardCheck,
   FileSpreadsheet,
@@ -24,12 +22,57 @@ import {
   exportarChecklistsPDF,
 } from '../utils/exportUtils';
 
+const encontrarMotoristaDoUsuario = (listaMotoristas, usuario) => {
+  if (
+    !Array.isArray(listaMotoristas) ||
+    listaMotoristas.length === 0 ||
+    !usuario
+  ) {
+    return '';
+  }
+
+  if (usuario.id) {
+    const porId = listaMotoristas.find(
+      (m) => String(m.id) === String(usuario.id),
+    );
+    if (porId) return String(porId.id);
+  }
+
+  if (usuario.nome) {
+    const nomeLimpo = usuario.nome.trim().toLowerCase();
+    const porNome = listaMotoristas.find(
+      (m) => (m.nome || '').trim().toLowerCase() === nomeLimpo,
+    );
+    if (porNome) return String(porNome.id);
+  }
+
+  return '';
+};
+
 export default function Checklists() {
+  const usuarioLogado = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('usuario') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const nivelLogado = (
+    localStorage.getItem('nivel_acesso') ||
+    usuarioLogado.nivel_acesso ||
+    usuarioLogado.nivel ||
+    'MOTORISTA'
+  )
+    .toUpperCase()
+    .trim();
+
+  const podeExcluir = nivelLogado === 'GESTOR' || nivelLogado === 'ADMIN';
   const [checklists, setChecklists] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [motoristas, setMotoristas] = useState([]);
   const [showModal, setShowModal] = useState(false);
-  const [selectedChecklist, setSelectedChecklist] = useState(null); // Estado para o modal de visualização
+  const [selectedChecklist, setSelectedChecklist] = useState(null);
   const [busca, setBusca] = useState('');
 
   // 1. Dados Iniciais
@@ -47,7 +90,6 @@ export default function Checklists() {
   const [macaco, setMacaco] = useState('OK');
   const [extintor, setExtintor] = useState('N_A');
   const [tacografosFaixas, setTacografosFaixas] = useState('N_A');
-  const [episCapacete, setEpisCapacete] = useState('N_A');
 
   // 3. Níveis e Mecânica
   const [nivelOleo, setNivelOleo] = useState('OK');
@@ -89,6 +131,18 @@ export default function Checklists() {
     carregarDados();
   }, []);
 
+  useEffect(() => {
+    if (nivelLogado === 'MOTORISTA' && motoristas.length > 0 && !motoristaId) {
+      const idEncontrado = encontrarMotoristaDoUsuario(
+        motoristas,
+        usuarioLogado,
+      );
+      if (idEncontrado) {
+        setMotoristaId(idEncontrado);
+      }
+    }
+  }, [motoristas, motoristaId, nivelLogado, usuarioLogado]);
+
   const veiculoSelecionado = useMemo(() => {
     return veiculos.find((v) => String(v.id) === String(veiculoId));
   }, [veiculos, veiculoId]);
@@ -96,9 +150,14 @@ export default function Checklists() {
   const isMoto = veiculoSelecionado?.tipo?.toUpperCase() === 'MOTO';
 
   const handleOpenModalNovo = () => {
+    const motoristaPadrao =
+      nivelLogado === 'MOTORISTA'
+        ? encontrarMotoristaDoUsuario(motoristas, usuarioLogado)
+        : '';
+
     setTipoChecklist('ABERTURA');
     setVeiculoId('');
-    setMotoristaId('');
+    setMotoristaId(motoristaPadrao);
     setKmAtual('');
     setNivelCombustivel('100%');
     setCartaoCombustivel('OK');
@@ -109,7 +168,6 @@ export default function Checklists() {
     setMacaco('OK');
     setExtintor('N_A');
     setTacografosFaixas('N_A');
-    setEpisCapacete('N_A');
 
     setNivelOleo('OK');
     setLiquidoArrefecimento('OK');
@@ -147,7 +205,6 @@ export default function Checklists() {
       macaco: isMoto ? 'N_A' : macaco,
       extintor: isMoto ? 'N_A' : extintor,
       tacografos_faixas: tacografosFaixas,
-      epis_capacete: episCapacete,
 
       nivel_oleo: nivelOleo,
       liquido_arrefecimento: liquidoArrefecimento,
@@ -178,6 +235,7 @@ export default function Checklists() {
   };
 
   const handleDelete = async (id) => {
+    if (!podeExcluir) return;
     if (confirm('Deseja realmente remover este registro de checklist?')) {
       try {
         await deleteChecklist(id);
@@ -189,8 +247,15 @@ export default function Checklists() {
   };
 
   const checklistsFiltrados = useMemo(() => {
+    const termo = busca.toLowerCase();
+
     return checklists.filter((c) => {
-      const termo = busca.toLowerCase();
+      if (nivelLogado === 'MOTORISTA' && usuarioLogado?.id) {
+        if (String(c.motorista_id) !== String(usuarioLogado.id)) {
+          return false;
+        }
+      }
+
       const placa = c.placa || c.veiculo_placa || '';
       const motorista = c.motorista_nome || c.motorista || '';
       return (
@@ -198,7 +263,7 @@ export default function Checklists() {
         motorista.toLowerCase().includes(termo)
       );
     });
-  }, [checklists, busca]);
+  }, [checklists, busca, nivelLogado, usuarioLogado]);
 
   return (
     <>
@@ -263,7 +328,6 @@ export default function Checklists() {
               <th>Motorista</th>
               <th>KM</th>
               <th>Combustível</th>
-              <th>Status</th>
               <th>Observações</th>
               <th style={{ textAlign: 'center' }}>Ações</th>
             </tr>
@@ -274,7 +338,6 @@ export default function Checklists() {
                 const dataFormatada = c.data_checklist
                   ? new Date(c.data_checklist).toLocaleString('pt-BR')
                   : '-';
-                const temPendencia = c.status_geral === 'COM_PENDENCIA';
 
                 return (
                   <tr key={c.id}>
@@ -313,36 +376,7 @@ export default function Checklists() {
                     <td data-label="Combustível">
                       {c.nivel_combustivel || '-'}
                     </td>
-                    <td data-label="Status">
-                      {temPendencia ? (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                            color: '#ef4444',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <AlertTriangle size={14} /> PENDÊNCIA
-                        </span>
-                      ) : (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(34, 197, 94, 0.2)',
-                            color: '#22c55e',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <CheckCircle2 size={14} /> APROVADO
-                        </span>
-                      )}
-                    </td>
-                    <td data-label="Observações" style={{ maxWidth: '200px' }}>
+                    <td data-label="Observações" style={{ maxWidth: '220px' }}>
                       {c.observacoes || '-'}
                     </td>
                     <td data-label="Ações" style={{ textAlign: 'center' }}>
@@ -354,13 +388,15 @@ export default function Checklists() {
                         >
                           <Eye size={18} />
                         </button>
-                        <button
-                          onClick={() => handleDelete(c.id)}
-                          className="btn-icon-danger"
-                          title="Excluir Checklist"
-                        >
-                          <Trash2 size={18} />
-                        </button>
+                        {podeExcluir && (
+                          <button
+                            onClick={() => handleDelete(c.id)}
+                            className="btn-icon-danger"
+                            title="Excluir Checklist"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -369,7 +405,7 @@ export default function Checklists() {
             ) : (
               <tr>
                 <td
-                  colSpan="9"
+                  colSpan="8"
                   style={{ textAlign: 'center', padding: '24px' }}
                 >
                   Nenhum checklist registrado.
@@ -382,7 +418,10 @@ export default function Checklists() {
 
       {/* MODAL DE VISUALIZAÇÃO DOS ITENS */}
       {selectedChecklist && (
-        <div className="modal-overlay" onClick={() => setSelectedChecklist(null)}>
+        <div
+          className="modal-overlay"
+          onClick={() => setSelectedChecklist(null)}
+        >
           <div
             className="modal-content"
             style={{ maxWidth: '700px', maxHeight: '90vh', overflowY: 'auto' }}
@@ -401,8 +440,9 @@ export default function Checklists() {
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {/* Informações Gerais */}
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+            >
               <div
                 style={{
                   backgroundColor: '#1e293b',
@@ -415,93 +455,272 @@ export default function Checklists() {
                 }}
               >
                 <div>
-                  <span style={{ color: '#94a3b8', display: 'block' }}>Veículo</span>
-                  <strong>{selectedChecklist.placa || selectedChecklist.veiculo_placa || '-'}</strong>
+                  <span style={{ color: '#94a3b8', display: 'block' }}>
+                    Veículo
+                  </span>
+                  <strong>
+                    {selectedChecklist.placa ||
+                      selectedChecklist.veiculo_placa ||
+                      '-'}
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#94a3b8', display: 'block' }}>Motorista</span>
-                  <strong>{selectedChecklist.motorista_nome || selectedChecklist.motorista || '-'}</strong>
+                  <span style={{ color: '#94a3b8', display: 'block' }}>
+                    Motorista
+                  </span>
+                  <strong>
+                    {selectedChecklist.motorista_nome ||
+                      selectedChecklist.motorista ||
+                      '-'}
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#94a3b8', display: 'block' }}>Tipo</span>
-                  <strong>{selectedChecklist.tipo_checklist || 'ABERTURA'}</strong>
+                  <span style={{ color: '#94a3b8', display: 'block' }}>
+                    Tipo
+                  </span>
+                  <strong>
+                    {selectedChecklist.tipo_checklist || 'ABERTURA'}
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#94a3b8', display: 'block' }}>KM Atual</span>
-                  <strong>{selectedChecklist.km_atual ? `${Number(selectedChecklist.km_atual).toLocaleString('pt-BR')} km` : '-'}</strong>
+                  <span style={{ color: '#94a3b8', display: 'block' }}>
+                    KM Atual
+                  </span>
+                  <strong>
+                    {selectedChecklist.km_atual
+                      ? `${Number(selectedChecklist.km_atual).toLocaleString('pt-BR')} km`
+                      : '-'}
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#94a3b8', display: 'block' }}>Combustível</span>
+                  <span style={{ color: '#94a3b8', display: 'block' }}>
+                    Combustível
+                  </span>
                   <strong>{selectedChecklist.nivel_combustivel || '-'}</strong>
                 </div>
                 <div>
-                  <span style={{ color: '#94a3b8', display: 'block' }}>Cartão Combustível</span>
+                  <span style={{ color: '#94a3b8', display: 'block' }}>
+                    Cartão Combustível
+                  </span>
                   <strong>{selectedChecklist.cartao_combustivel || '-'}</strong>
                 </div>
               </div>
 
-              {/* Seção 1: Documentação e Emergência */}
-              <div style={{ backgroundColor: '#1e293b', padding: '14px', borderRadius: '8px' }}>
-                <h3 style={{ fontSize: '0.9rem', color: '#60a5fa', marginTop: 0, marginBottom: '10px' }}>
+              <div
+                style={{
+                  backgroundColor: '#1e293b',
+                  padding: '14px',
+                  borderRadius: '8px',
+                }}
+              >
+                <h3
+                  style={{
+                    fontSize: '0.9rem',
+                    color: '#60a5fa',
+                    marginTop: 0,
+                    marginBottom: '10px',
+                  }}
+                >
                   Documentação e Emergência
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', fontSize: '0.85rem' }}>
-                  <div>CRLV: <strong>{selectedChecklist.documento_crlv || '-'}</strong></div>
-                  <div>Triângulo: <strong>{selectedChecklist.triangulo || '-'}</strong></div>
-                  <div>Chave de Roda: <strong>{selectedChecklist.chave_roda || '-'}</strong></div>
-                  <div>Macaco: <strong>{selectedChecklist.macaco || '-'}</strong></div>
-                  <div>Extintor: <strong>{selectedChecklist.extintor || '-'}</strong></div>
-                  <div>Tacógrafo/Faixas: <strong>{selectedChecklist.tacografos_faixas || '-'}</strong></div>
-                  <div>EPIs / Capacete: <strong>{selectedChecklist.epis_capacete || '-'}</strong></div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr 1fr',
+                    gap: '8px',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <div>
+                    CRLV:{' '}
+                    <strong>{selectedChecklist.documento_crlv || '-'}</strong>
+                  </div>
+                  <div>
+                    Triângulo:{' '}
+                    <strong>{selectedChecklist.triangulo || '-'}</strong>
+                  </div>
+                  <div>
+                    Chave de Roda:{' '}
+                    <strong>{selectedChecklist.chave_roda || '-'}</strong>
+                  </div>
+                  <div>
+                    Macaco: <strong>{selectedChecklist.macaco || '-'}</strong>
+                  </div>
+                  <div>
+                    Extintor:{' '}
+                    <strong>{selectedChecklist.extintor || '-'}</strong>
+                  </div>
+                  <div>
+                    Tacógrafo/Faixas:{' '}
+                    <strong>
+                      {selectedChecklist.tacografos_faixas || '-'}
+                    </strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Seção 2: Níveis e Mecânica */}
-              <div style={{ backgroundColor: '#1e293b', padding: '14px', borderRadius: '8px' }}>
-                <h3 style={{ fontSize: '0.9rem', color: '#60a5fa', marginTop: 0, marginBottom: '10px' }}>
+              <div
+                style={{
+                  backgroundColor: '#1e293b',
+                  padding: '14px',
+                  borderRadius: '8px',
+                }}
+              >
+                <h3
+                  style={{
+                    fontSize: '0.9rem',
+                    color: '#60a5fa',
+                    marginTop: 0,
+                    marginBottom: '10px',
+                  }}
+                >
                   Níveis e Mecânica
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', fontSize: '0.85rem' }}>
-                  <div>Nível de Óleo: <strong>{selectedChecklist.nivel_oleo || '-'}</strong></div>
-                  <div>Arrefecimento: <strong>{selectedChecklist.liquido_arrefecimento || '-'}</strong></div>
-                  <div>Sistema Freio: <strong>{selectedChecklist.sistema_freio || '-'}</strong></div>
-                  <div>Suspensão/Transm.: <strong>{selectedChecklist.suspensao_transmissao || '-'}</strong></div>
-                  <div>Hidráulico/Munck: <strong>{selectedChecklist.hidraulico_munck || '-'}</strong></div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr 1fr',
+                    gap: '8px',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <div>
+                    Nível de Óleo:{' '}
+                    <strong>{selectedChecklist.nivel_oleo || '-'}</strong>
+                  </div>
+                  <div>
+                    Arrefecimento:{' '}
+                    <strong>
+                      {selectedChecklist.liquido_arrefecimento || '-'}
+                    </strong>
+                  </div>
+                  <div>
+                    Sistema Freio:{' '}
+                    <strong>{selectedChecklist.sistema_freio || '-'}</strong>
+                  </div>
+                  <div>
+                    Suspensão/Transm.:{' '}
+                    <strong>
+                      {selectedChecklist.suspensao_transmissao || '-'}
+                    </strong>
+                  </div>
+                  <div>
+                    Hidráulico/Munck:{' '}
+                    <strong>{selectedChecklist.hidraulico_munck || '-'}</strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Seção 3: Pneus e Rodagem */}
-              <div style={{ backgroundColor: '#1e293b', padding: '14px', borderRadius: '8px' }}>
-                <h3 style={{ fontSize: '0.9rem', color: '#60a5fa', marginTop: 0, marginBottom: '10px' }}>
+              <div
+                style={{
+                  backgroundColor: '#1e293b',
+                  padding: '14px',
+                  borderRadius: '8px',
+                }}
+              >
+                <h3
+                  style={{
+                    fontSize: '0.9rem',
+                    color: '#60a5fa',
+                    marginTop: 0,
+                    marginBottom: '10px',
+                  }}
+                >
                   Pneus e Rodagem
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', fontSize: '0.85rem' }}>
-                  <div>Pneu Diant. Dir. (DD): <strong>{selectedChecklist.pneu_dd || '-'}</strong></div>
-                  <div>Pneu Diant. Esq. (DE): <strong>{selectedChecklist.pneu_de || '-'}</strong></div>
-                  <div>Pneu Tras. Dir. (TD): <strong>{selectedChecklist.pneu_td || '-'}</strong></div>
-                  <div>Pneu Tras. Esq. (TE): <strong>{selectedChecklist.pneu_te || '-'}</strong></div>
-                  <div>Estepe: <strong>{selectedChecklist.estepe || '-'}</strong></div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr 1fr',
+                    gap: '8px',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <div>
+                    Pneu Diant. Dir. (DD):{' '}
+                    <strong>{selectedChecklist.pneu_dd || '-'}</strong>
+                  </div>
+                  <div>
+                    Pneu Diant. Esq. (DE):{' '}
+                    <strong>{selectedChecklist.pneu_de || '-'}</strong>
+                  </div>
+                  <div>
+                    Pneu Tras. Dir. (TD):{' '}
+                    <strong>{selectedChecklist.pneu_td || '-'}</strong>
+                  </div>
+                  <div>
+                    Pneu Tras. Esq. (TE):{' '}
+                    <strong>{selectedChecklist.pneu_te || '-'}</strong>
+                  </div>
+                  <div>
+                    Estepe: <strong>{selectedChecklist.estepe || '-'}</strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Seção 4: Iluminação e Visibilidade */}
-              <div style={{ backgroundColor: '#1e293b', padding: '14px', borderRadius: '8px' }}>
-                <h3 style={{ fontSize: '0.9rem', color: '#60a5fa', marginTop: 0, marginBottom: '10px' }}>
+              <div
+                style={{
+                  backgroundColor: '#1e293b',
+                  padding: '14px',
+                  borderRadius: '8px',
+                }}
+              >
+                <h3
+                  style={{
+                    fontSize: '0.9rem',
+                    color: '#60a5fa',
+                    marginTop: 0,
+                    marginBottom: '10px',
+                  }}
+                >
                   Iluminação e Visibilidade
                 </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.85rem' }}>
-                  <div>Elétrica e Faróis: <strong>{selectedChecklist.eletrica_farois || '-'}</strong></div>
-                  <div>Para-brisas e Limpadores: <strong>{selectedChecklist.parabrisa_limpadores || '-'}</strong></div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '8px',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <div>
+                    Elétrica e Faróis:{' '}
+                    <strong>{selectedChecklist.eletrica_farois || '-'}</strong>
+                  </div>
+                  <div>
+                    Para-brisas e Limpadores:{' '}
+                    <strong>
+                      {selectedChecklist.parabrisa_limpadores || '-'}
+                    </strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Observações */}
               {selectedChecklist.observacoes && (
-                <div style={{ backgroundColor: '#1e293b', padding: '14px', borderRadius: '8px' }}>
-                  <h3 style={{ fontSize: '0.9rem', color: '#60a5fa', marginTop: 0, marginBottom: '6px' }}>
+                <div
+                  style={{
+                    backgroundColor: '#1e293b',
+                    padding: '14px',
+                    borderRadius: '8px',
+                  }}
+                >
+                  <h3
+                    style={{
+                      fontSize: '0.9rem',
+                      color: '#60a5fa',
+                      marginTop: 0,
+                      marginBottom: '6px',
+                    }}
+                  >
                     Observações / Relato de Avarias
                   </h3>
-                  <p style={{ margin: 0, fontSize: '0.875rem', color: '#cbd5e1' }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.875rem',
+                      color: '#cbd5e1',
+                    }}
+                  >
                     {selectedChecklist.observacoes}
                   </p>
                 </div>
@@ -610,6 +829,7 @@ export default function Checklists() {
                       className="input-control"
                       value={motoristaId}
                       onChange={(e) => setMotoristaId(e.target.value)}
+                      disabled={nivelLogado === 'MOTORISTA'}
                       required
                     >
                       <option value="">Selecione...</option>
@@ -788,23 +1008,6 @@ export default function Checklists() {
                       <option value="N_A">N/A (Não se Aplica)</option>
                     </select>
                   </div>
-
-                  {isMoto && (
-                    <div>
-                      <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                        EPIs / Capacete / Trava
-                      </label>
-                      <select
-                        className="input-control"
-                        value={episCapacete}
-                        onChange={(e) => setEpisCapacete(e.target.value)}
-                      >
-                        <option value="OK">OK</option>
-                        <option value="DANIFICADO">Danificado</option>
-                        <option value="AUSENTE">Ausente</option>
-                      </select>
-                    </div>
-                  )}
                 </div>
               </div>
 

@@ -25,7 +25,37 @@ import {
   exportarManutencoesExcel,
 } from '../utils/exportUtils';
 
+const sectionTitleStyle = {
+  fontSize: '0.78rem',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
+  color: '#60a5fa',
+  borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
+  paddingBottom: '4px',
+  marginBottom: '8px',
+};
+
+const fieldLabelStyle = {
+  display: 'block',
+  marginBottom: '4px',
+  fontSize: '0.82rem',
+  color: '#cbd5e1',
+};
+
 export default function Manutencoes() {
+  const nivelAcesso = (
+    localStorage.getItem('nivel_acesso') ||
+    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel_acesso ||
+    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel ||
+    'MOTORISTA'
+  )
+    .toUpperCase()
+    .trim();
+
+  const podeGerenciarManutencao =
+    nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
+
   const [manutencoes, setManutencoes] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [busca, setBusca] = useState('');
@@ -51,7 +81,9 @@ export default function Manutencoes() {
     try {
       const [dataManut, dataVeic] = await Promise.all([
         getManutencoes().catch(() => []),
-        getVeiculos().catch(() => []),
+        podeGerenciarManutencao
+          ? getVeiculos().catch(() => [])
+          : Promise.resolve([]),
       ]);
       setManutencoes(dataManut || []);
       setVeiculos(dataVeic || []);
@@ -62,7 +94,7 @@ export default function Manutencoes() {
 
   useEffect(() => {
     carregarDados();
-  }, []);
+  }, [podeGerenciarManutencao]);
 
   // Cálculo automático do custo total no form
   const custoTotalCalculado = useMemo(() => {
@@ -71,7 +103,20 @@ export default function Manutencoes() {
     return maoObra + pecas;
   }, [valorMaoObra, valorPecas]);
 
+  const handleSelecionarVeiculo = (novoVeiculoId) => {
+    setVeiculoId(novoVeiculoId);
+    if (!editingId && novoVeiculoId && !kmAtual) {
+      const selecionado = veiculos.find(
+        (v) => String(v.id) === String(novoVeiculoId),
+      );
+      if (selecionado?.km_atual) {
+        setKmAtual(String(selecionado.km_atual));
+      }
+    }
+  };
+
   const handleOpenModalNovo = () => {
+    if (!podeGerenciarManutencao) return;
     setEditingId(null);
     setVeiculoId('');
     setTipoManutencao('PREVENTIVA');
@@ -88,6 +133,7 @@ export default function Manutencoes() {
   };
 
   const handleOpenModalEditar = (m) => {
+    if (!podeGerenciarManutencao) return;
     setEditingId(m.id);
     setVeiculoId(m.veiculo_id);
     setTipoManutencao(m.tipo_manutencao);
@@ -105,6 +151,8 @@ export default function Manutencoes() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!podeGerenciarManutencao) return;
+
     const payload = {
       veiculo_id: veiculoId,
       tipo_manutencao: tipoManutencao,
@@ -135,6 +183,7 @@ export default function Manutencoes() {
   };
 
   const handleDelete = async (id) => {
+    if (!podeGerenciarManutencao) return;
     if (confirm('Deseja realmente excluir este registro de manutenção?')) {
       try {
         await deleteManutencao(id);
@@ -163,7 +212,9 @@ export default function Manutencoes() {
     <>
       <div className="page-header">
         <h1 className="page-title" style={{ margin: 0 }}>
-          Gestão de Manutenções
+          {podeGerenciarManutencao
+            ? 'Gestão de Manutenções'
+            : 'Manutenções (Consulta)'}
         </h1>
         <div style={{ display: 'flex', gap: '10px' }}>
           <button
@@ -183,9 +234,11 @@ export default function Manutencoes() {
             <FileText size={18} /> PDF
           </button>
 
-          <button className="btn-primary" onClick={handleOpenModalNovo}>
-            <Plus size={18} /> Nova Manutenção
-          </button>
+          {podeGerenciarManutencao && (
+            <button className="btn-primary" onClick={handleOpenModalNovo}>
+              <Plus size={18} /> Nova Manutenção
+            </button>
+          )}
         </div>
       </div>
 
@@ -228,7 +281,9 @@ export default function Manutencoes() {
               <th>KM Atual</th>
               <th>Custo Total</th>
               <th>Status</th>
-              <th style={{ textAlign: 'center' }}>Ações</th>
+              <th style={{ textAlign: 'center' }}>
+                {podeGerenciarManutencao ? 'Ações' : 'Detalhes'}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -332,7 +387,12 @@ export default function Manutencoes() {
                         </span>
                       )}
                     </td>
-                    <td data-label="Ações" style={{ textAlign: 'center' }}>
+                    <td
+                      data-label={
+                        podeGerenciarManutencao ? 'Ações' : 'Detalhes'
+                      }
+                      style={{ textAlign: 'center' }}
+                    >
                       <div style={{ display: 'inline-flex', gap: '8px' }}>
                         <button
                           onClick={() => {
@@ -344,20 +404,24 @@ export default function Manutencoes() {
                         >
                           <Eye size={18} />
                         </button>
-                        <button
-                          onClick={() => handleOpenModalEditar(m)}
-                          className="btn-icon-secondary"
-                          title="Editar Manutenção"
-                        >
-                          <Edit size={18} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(m.id)}
-                          className="btn-icon-danger"
-                          title="Excluir Manutenção"
-                        >
-                          <Trash2 size={18} />
-                        </button>
+                        {podeGerenciarManutencao && (
+                          <>
+                            <button
+                              onClick={() => handleOpenModalEditar(m)}
+                              className="btn-icon-secondary"
+                              title="Editar Manutenção"
+                            >
+                              <Edit size={18} />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(m.id)}
+                              className="btn-icon-danger"
+                              title="Excluir Manutenção"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -378,11 +442,11 @@ export default function Manutencoes() {
       </div>
 
       {/* MODAL DE CADASTRO / EDIÇÃO */}
-      {showModal && (
+      {podeGerenciarManutencao && showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div
             className="modal-content"
-            style={{ maxWidth: '700px', maxHeight: '90vh', overflowY: 'auto' }}
+            style={{ maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
@@ -397,199 +461,218 @@ export default function Manutencoes() {
 
             <form
               onSubmit={handleSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
             >
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '12px',
-                }}
-              >
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Veículo *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={veiculoId}
-                    onChange={(e) => setVeiculoId(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecione o veículo...</option>
-                    {veiculos.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.placa} - {v.modelo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Tipo de Manutenção *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={tipoManutencao}
-                    onChange={(e) => setTipoManutencao(e.target.value)}
-                    required
-                  >
-                    <option value="PREVENTIVA">Preventiva</option>
-                    <option value="CORRETIVA">Corretiva</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Status *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    required
-                  >
-                    <option value="CONCLUIDA">Concluída</option>
-                    <option value="EM_ANDAMENTO">Em Andamento</option>
-                    <option value="AGENDADA">Agendada</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Data do Serviço *
-                  </label>
-                  <input
-                    type="date"
-                    className="input-control"
-                    value={dataManutencao}
-                    onChange={(e) => setDataManutencao(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    KM Atual do Veículo *
-                  </label>
-                  <input
-                    type="number"
-                    className="input-control"
-                    placeholder="Ex: 54000"
-                    value={kmAtual}
-                    onChange={(e) => setKmAtual(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Oficina / Fornecedor
-                  </label>
-                  <input
-                    type="text"
-                    className="input-control"
-                    placeholder="Nome da oficina"
-                    value={oficina}
-                    onChange={(e) => setOficina(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Valor Mão de Obra (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    className="input-control"
-                    placeholder="0.00"
-                    value={valorMaoObra}
-                    onChange={(e) => setValorMaoObra(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Valor das Peças (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    className="input-control"
-                    placeholder="0.00"
-                    value={valorPecas}
-                    onChange={(e) => setValorPecas(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* Custo Total Calculado */}
-              <div
-                style={{
-                  backgroundColor: '#1e293b',
-                  padding: '10px 14px',
-                  borderRadius: '6px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span style={{ fontSize: '0.9rem', color: '#94a3b8' }}>
-                  Custo Total Calculado:
-                </span>
-                <strong style={{ fontSize: '1.1rem', color: '#34d399' }}>
-                  {custoTotalCalculado.toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
-                </strong>
-              </div>
-
+              {/* 1. DADOS DO SERVIÇO */}
               <div>
-                <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                  Descrição dos Serviços / Peças Trocadas
-                </label>
-                <textarea
-                  className="input-control"
-                  rows={3}
-                  placeholder="Detalhe o que foi feito..."
-                  value={descricaoServico}
-                  onChange={(e) => setDescricaoServico(e.target.value)}
-                  style={{ resize: 'vertical' }}
-                />
+                <div style={sectionTitleStyle}>Dados do Serviço</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Veículo *</label>
+                    <select
+                      className="input-control"
+                      value={veiculoId}
+                      onChange={(e) => handleSelecionarVeiculo(e.target.value)}
+                      required
+                    >
+                      <option value="">Selecione o veículo...</option>
+                      {veiculos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.placa} - {v.modelo} (
+                          {Number(v.km_atual || 0).toLocaleString('pt-BR')} km)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Tipo de Manutenção *</label>
+                    <select
+                      className="input-control"
+                      value={tipoManutencao}
+                      onChange={(e) => setTipoManutencao(e.target.value)}
+                      required
+                    >
+                      <option value="PREVENTIVA">Preventiva</option>
+                      <option value="CORRETIVA">Corretiva</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Status *</label>
+                    <select
+                      className="input-control"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                      required
+                    >
+                      <option value="CONCLUIDA">Concluída</option>
+                      <option value="EM_ANDAMENTO">Em Andamento</option>
+                      <option value="AGENDADA">Agendada</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Data do Serviço *</label>
+                    <input
+                      type="date"
+                      className="input-control"
+                      value={dataManutencao}
+                      onChange={(e) => setDataManutencao(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '12px',
-                }}
-              >
+              {/* 2. QUILOMETRAGEM E OFICINA */}
+              <div>
+                <div style={sectionTitleStyle}>Quilometragem e Local</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>KM Atual do Veículo *</label>
+                    <input
+                      type="number"
+                      className="input-control"
+                      placeholder="Ex: 54000"
+                      value={kmAtual}
+                      onChange={(e) => setKmAtual(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Oficina / Fornecedor</label>
+                    <input
+                      type="text"
+                      className="input-control"
+                      placeholder="Nome da oficina"
+                      value={oficina}
+                      onChange={(e) => setOficina(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. CUSTOS E DETALHES */}
+              <div>
+                <div style={sectionTitleStyle}>Custos e Detalhes</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>
+                      Valor Mão de Obra (R$)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className="input-control"
+                      placeholder="0.00"
+                      value={valorMaoObra}
+                      onChange={(e) => setValorMaoObra(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Valor das Peças (R$)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className="input-control"
+                      placeholder="0.00"
+                      value={valorPecas}
+                      onChange={(e) => setValorPecas(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Custo Total Calculado */}
+                <div
+                  style={{
+                    backgroundColor: '#1e293b',
+                    padding: '10px 14px',
+                    borderRadius: '6px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.9rem', color: '#94a3b8' }}>
+                    Custo Total Calculado:
+                  </span>
+                  <strong style={{ fontSize: '1.1rem', color: '#34d399' }}>
+                    {custoTotalCalculado.toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })}
+                  </strong>
+                </div>
+
                 <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Próxima Revisão (KM)
+                  <label style={fieldLabelStyle}>
+                    Descrição dos Serviços / Peças Trocadas
                   </label>
-                  <input
-                    type="number"
+                  <textarea
                     className="input-control"
-                    placeholder="Ex: 60000"
-                    value={proximaKm}
-                    onChange={(e) => setProximaKm(e.target.value)}
+                    rows={3}
+                    placeholder="Detalhe o que foi feito..."
+                    value={descricaoServico}
+                    onChange={(e) => setDescricaoServico(e.target.value)}
+                    style={{ resize: 'vertical' }}
                   />
                 </div>
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Próxima Revisão (Data)
-                  </label>
-                  <input
-                    type="date"
-                    className="input-control"
-                    value={proximaData}
-                    onChange={(e) => setProximaData(e.target.value)}
-                  />
+              </div>
+
+              {/* 4. PRÓXIMA REVISÃO */}
+              <div>
+                <div style={sectionTitleStyle}>Próxima Revisão</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Próxima Revisão (KM)</label>
+                    <input
+                      type="number"
+                      className="input-control"
+                      placeholder="Ex: 60000"
+                      value={proximaKm}
+                      onChange={(e) => setProximaKm(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label style={fieldLabelStyle}>
+                      Próxima Revisão (Data)
+                    </label>
+                    <input
+                      type="date"
+                      className="input-control"
+                      value={proximaData}
+                      onChange={(e) => setProximaData(e.target.value)}
+                    />
+                  </div>
                 </div>
               </div>
 

@@ -11,6 +11,7 @@ import {
   Wrench,
   Disc,
   FileText,
+  UserPlus,
 } from 'lucide-react';
 import './Layout.css'; // Importação das regras de CSS e Responsividade
 
@@ -18,13 +19,23 @@ export default function Layout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const nivelAcesso = (
+    localStorage.getItem('nivel_acesso') ||
+    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel_acesso ||
+    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel ||
+    'MOTORISTA'
+  )
+    .toUpperCase()
+    .trim();
+
+  const isMotorista = nivelAcesso === 'MOTORISTA';
+  const podeGerenciar = nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
+
   const handleLogout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('usuario');
+    localStorage.removeItem('nivel_acesso');
     navigate('/login');
-  };
-
-  const getBtnClass = (path) => {
-    return location.pathname === path ? 'active-btn' : '';
   };
 
   return (
@@ -34,27 +45,31 @@ export default function Layout({ children }) {
         <div>
           <h2 className="sidebar-title">🚚 Gestão de Frotas</h2>
           <nav className="sidebar-nav">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="nav-btn"
-              style={{
-                backgroundColor:
-                  location.pathname === '/dashboard' ? '#2563eb' : '#334155',
-              }}
-            >
-              <LayoutDashboard size={18} /> Dashboard
-            </button>
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/dashboard')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/dashboard' ? '#2563eb' : '#334155',
+                }}
+              >
+                <LayoutDashboard size={18} /> Dashboard
+              </button>
+            )}
 
-            <button
-              onClick={() => navigate('/veiculos')}
-              className="nav-btn"
-              style={{
-                backgroundColor:
-                  location.pathname === '/veiculos' ? '#2563eb' : '#334155',
-              }}
-            >
-              <Truck size={18} /> Veículos
-            </button>
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/veiculos')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/veiculos' ? '#2563eb' : '#334155',
+                }}
+              >
+                <Truck size={18} /> Veículos
+              </button>
+            )}
 
             <button
               onClick={() => navigate('/checklists')}
@@ -80,16 +95,18 @@ export default function Layout({ children }) {
               <Fuel size={18} /> Abastecimentos
             </button>
 
-            <button
-              onClick={() => navigate('/motoristas')}
-              className="nav-btn"
-              style={{
-                backgroundColor:
-                  location.pathname === '/motoristas' ? '#2563eb' : '#334155',
-              }}
-            >
-              <Users size={18} /> Motoristas
-            </button>
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/motoristas')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/motoristas' ? '#2563eb' : '#334155',
+                }}
+              >
+                <Users size={18} /> Motoristas
+              </button>
+            )}
 
             <button
               onClick={() => navigate('/manutencoes')}
@@ -102,38 +119,59 @@ export default function Layout({ children }) {
               <Wrench size={18} /> Manutenções
             </button>
 
-            <button
-              onClick={() => navigate('/pneus')}
-              className="nav-btn"
-              style={{
-                backgroundColor:
-                  location.pathname === '/pneus' ? '#2563eb' : '#334155',
-              }}
-            >
-              <Disc size={18} /> Pneus
-            </button>
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/pneus')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/pneus' ? '#2563eb' : '#334155',
+                }}
+              >
+                <Disc size={18} /> Pneus
+              </button>
+            )}
 
-            <button
-              onClick={() => navigate('/multas')}
-              className="nav-btn"
-              style={{
-                backgroundColor:
-                  location.pathname === '/multas' ? '#2563eb' : '#334155',
-              }}
-            >
-              <AlertOctagon size={18} /> Multas
-            </button>
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/multas')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/multas' ? '#2563eb' : '#334155',
+                }}
+              >
+                <AlertOctagon size={18} /> Multas
+              </button>
+            )}
 
-            <button
-              onClick={() => navigate('/documentos')}
-              className="nav-btn"
-              style={{
-                backgroundColor:
-                  location.pathname === '/documentos' ? '#2563eb' : '#334155',
-              }}
-            >
-              <FileText size={18} /> Documentos
-            </button>
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/documentos')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/documentos' ? '#2563eb' : '#334155',
+                }}
+              >
+                <FileText size={18} /> Documentos
+              </button>
+            )}
+
+            {podeGerenciar && (
+              <button
+                onClick={() => navigate('/criar-usuario')}
+                className="nav-btn"
+                style={{
+                  backgroundColor:
+                    location.pathname === '/criar-usuario'
+                      ? '#2563eb'
+                      : '#334155',
+                }}
+              >
+                <UserPlus size={18} />Usuários
+              </button>
+            )}
           </nav>
         </div>
 
@@ -147,7 +185,10 @@ export default function Layout({ children }) {
       </aside>
 
       {/* Conteúdo Renderizado */}
-      <main className="layout-content">{children}</main>
+      <main className="layout-content">
+        {isMotorista && location.pathname === '/manutencoes' ? null : null}
+        {children}
+      </main>
     </div>
   );
 }

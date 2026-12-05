@@ -17,12 +17,29 @@ import {
   Download,
   FileSpreadsheet,
   FileCode,
+  Upload,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
-
 import autoTable from 'jspdf-autotable';
+
+const sectionTitleStyle = {
+  fontSize: '0.78rem',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
+  color: '#60a5fa',
+  borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
+  paddingBottom: '4px',
+  marginBottom: '8px',
+};
+
+const fieldLabelStyle = {
+  display: 'block',
+  marginBottom: '4px',
+  fontSize: '0.82rem',
+  color: '#cbd5e1',
+};
 
 export default function Documentos() {
   const [documentos, setDocumentos] = useState([]);
@@ -182,7 +199,6 @@ export default function Documentos() {
   };
 
   // Função para Exportar PDF
-  /// Função para Exportar PDF corrigida
   const exportarPDF = () => {
     try {
       const doc = new jsPDF();
@@ -211,7 +227,6 @@ export default function Documentos() {
         d.status || '-',
       ]);
 
-      // Chamada correta do autoTable nas versões atuais
       autoTable(doc, {
         head: [colunas],
         body: linhas,
@@ -227,6 +242,7 @@ export default function Documentos() {
       alert('Erro ao gerar o arquivo PDF. Verifique o console.');
     }
   };
+
   return (
     <>
       <div
@@ -337,7 +353,7 @@ export default function Documentos() {
                   <tr key={d.id}>
                     <td
                       data-label="Tipo"
-                      style={{ fontWeight: 'bold', color: '#38bdf8' }}
+                      style={{ fontWeight: 'bold', color: '#60a5fa' }}
                     >
                       {d.tipo_documento}
                     </td>
@@ -484,7 +500,7 @@ export default function Documentos() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div
             className="modal-content"
-            style={{ maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}
+            style={{ maxWidth: '680px', maxHeight: '90vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
@@ -499,145 +515,192 @@ export default function Documentos() {
 
             <form
               onSubmit={handleSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
             >
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '12px',
-                }}
-              >
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Veículo *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={veiculoId}
-                    onChange={(e) => setVeiculoId(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecione o veículo...</option>
-                    {veiculos.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.placa} - {v.modelo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {/* 1. VEÍCULO E DOCUMENTO */}
+              <div>
+                <div style={sectionTitleStyle}>Veículo e Documento</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Veículo *</label>
+                    <select
+                      className="input-control"
+                      value={veiculoId}
+                      onChange={(e) => setVeiculoId(e.target.value)}
+                      required
+                    >
+                      <option value="">Selecione o veículo...</option>
+                      {veiculos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.placa} - {v.modelo} (
+                          {Number(v.km_atual || 0).toLocaleString('pt-BR')} km)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Tipo de Documento *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={tipoDocumento}
-                    onChange={(e) => setTipoDocumento(e.target.value)}
-                    required
-                  >
-                    <option value="IPVA">IPVA</option>
-                    <option value="LICENCIAMENTO">Licenciamento Anual</option>
-                    <option value="SEGURO">Seguro Obrigatório / Frota</option>
-                    <option value="INSPECAO">Inspeção / Vistoria</option>
-                    <option value="CRLV">CRLV</option>
-                  </select>
-                </div>
+                  <div>
+                    <label style={fieldLabelStyle}>Tipo de Documento *</label>
+                    <select
+                      className="input-control"
+                      value={tipoDocumento}
+                      onChange={(e) => setTipoDocumento(e.target.value)}
+                      required
+                    >
+                      <option value="IPVA">IPVA</option>
+                      <option value="LICENCIAMENTO">Licenciamento Anual</option>
+                      <option value="SEGURO">Seguro Obrigatório / Frota</option>
+                      <option value="INSPECAO">Inspeção / Vistoria</option>
+                      <option value="CRLV">CRLV</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Nº do Documento / Apólice
-                  </label>
-                  <input
-                    type="text"
-                    className="input-control"
-                    placeholder="Ex: 123456789"
-                    value={numeroDocumento}
-                    onChange={(e) => setNumeroDocumento(e.target.value)}
-                  />
-                </div>
+                  <div>
+                    <label style={fieldLabelStyle}>
+                      Nº do Documento / Apólice
+                    </label>
+                    <input
+                      type="text"
+                      className="input-control"
+                      placeholder="Ex: 123456789"
+                      value={numeroDocumento}
+                      onChange={(e) => setNumeroDocumento(e.target.value)}
+                    />
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Status *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={status}
-                    onChange={(e) => (status) => setStatus(e.target.value)}
-                    required
-                  >
-                    <option value="PENDENTE">Pendente</option>
-                    <option value="PAGO">Pago / Regular</option>
-                    <option value="VENCIDO">Vencido</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Data de Emissão
-                  </label>
-                  <input
-                    type="date"
-                    className="input-control"
-                    value={dataEmissao}
-                    onChange={(e) => setDataEmissao(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Data de Vencimento *
-                  </label>
-                  <input
-                    type="date"
-                    className="input-control"
-                    value={dataVencimento}
-                    onChange={(e) => setDataVencimento(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Valor (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    className="input-control"
-                    placeholder="0.00"
-                    value={valor}
-                    onChange={(e) => setValor(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Anexar Arquivo (PDF / Imagem)
-                  </label>
-                  <input
-                    type="file"
-                    className="input-control"
-                    accept=".pdf,image/*"
-                    onChange={(e) => setArquivoFile(e.target.files[0])}
-                  />
+                  <div>
+                    <label style={fieldLabelStyle}>Status *</label>
+                    <select
+                      className="input-control"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                      required
+                    >
+                      <option value="PENDENTE">Pendente</option>
+                      <option value="PAGO">Pago / Regular</option>
+                      <option value="VENCIDO">Vencido</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
+              {/* 2. DATAS E PRAZOS */}
               <div>
-                <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                  Observações
-                </label>
-                <textarea
-                  className="input-control"
-                  rows={2}
-                  placeholder="Detalhes adicionais..."
-                  value={observacao}
-                  onChange={(e) => setObservacao(e.target.value)}
-                  style={{ resize: 'vertical' }}
-                />
+                <div style={sectionTitleStyle}>Datas e Prazos</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Data de Emissão</label>
+                    <input
+                      type="date"
+                      className="input-control"
+                      value={dataEmissao}
+                      onChange={(e) => setDataEmissao(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Data de Vencimento *</label>
+                    <input
+                      type="date"
+                      className="input-control"
+                      value={dataVencimento}
+                      onChange={(e) => setDataVencimento(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. VALOR, ANEXO E OBSERVAÇÕES */}
+              <div>
+                <div style={sectionTitleStyle}>Valor, Anexo e Observações</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Valor (R$)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className="input-control"
+                      placeholder="0.00"
+                      value={valor}
+                      onChange={(e) => setValor(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>
+                      Anexar Arquivo (PDF / Imagem)
+                    </label>
+                    <label
+                      className="input-control"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        cursor: 'pointer',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <span
+                        style={{
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          fontSize: '0.85rem',
+                          color: arquivoFile ? '#e2e8f0' : '#94a3b8',
+                        }}
+                      >
+                        {arquivoFile
+                          ? arquivoFile.name
+                          : 'Selecionar PDF ou imagem...'}
+                      </span>
+                      <Upload
+                        size={16}
+                        style={{ flexShrink: 0, color: '#60a5fa' }}
+                      />
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        onChange={(e) =>
+                          setArquivoFile(e.target.files?.[0] || null)
+                        }
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={fieldLabelStyle}>Observações</label>
+                  <textarea
+                    className="input-control"
+                    rows={2}
+                    placeholder="Detalhes adicionais..."
+                    value={observacao}
+                    onChange={(e) => setObservacao(e.target.value)}
+                    style={{ resize: 'vertical' }}
+                  />
+                </div>
               </div>
 
               <div className="modal-actions">

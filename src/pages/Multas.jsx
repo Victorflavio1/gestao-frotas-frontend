@@ -18,13 +18,49 @@ import {
   AlertTriangle,
   X,
   Eye,
-  Download,
   FileSpreadsheet,
   FileText,
 } from 'lucide-react';
 import { exportarMultasPDF, exportarMultasExcel } from '../utils/exportUtils';
 
+const sectionTitleStyle = {
+  fontSize: '0.78rem',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
+  color: '#60a5fa',
+  borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
+  paddingBottom: '4px',
+  marginBottom: '8px',
+};
+
+const fieldLabelStyle = {
+  display: 'block',
+  marginBottom: '4px',
+  fontSize: '0.82rem',
+  color: '#cbd5e1',
+};
+
 export default function Multas() {
+  const usuarioLogado = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('usuario') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const nivelLogado = (
+    localStorage.getItem('nivel_acesso') ||
+    usuarioLogado.nivel_acesso ||
+    usuarioLogado.nivel ||
+    'MOTORISTA'
+  )
+    .toUpperCase()
+    .trim();
+
+  const ehGestao = nivelLogado === 'GESTOR' || nivelLogado === 'ADMIN';
+
   const [multas, setMultas] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [motoristas, setMotoristas] = useState([]);
@@ -69,7 +105,11 @@ export default function Multas() {
   const handleOpenModalNovo = () => {
     setEditingId(null);
     setVeiculoId('');
-    setMotoristaId('');
+    setMotoristaId(
+      nivelLogado === 'MOTORISTA' && usuarioLogado?.id
+        ? String(usuarioLogado.id)
+        : '',
+    );
     setAutoInfracao('');
     setDataInfracao(new Date().toISOString().split('T')[0]);
     setHoraInfracao('');
@@ -102,7 +142,12 @@ export default function Multas() {
     e.preventDefault();
     const payload = {
       veiculo_id: veiculoId,
-      motorista_id: motoristaId ? Number(motoristaId) : null,
+      motorista_id:
+        nivelLogado === 'MOTORISTA'
+          ? usuarioLogado?.id
+          : motoristaId
+            ? Number(motoristaId)
+            : null,
       auto_infracao: autoInfracao,
       data_infracao: dataInfracao,
       hora_infracao: horaInfracao || null,
@@ -130,6 +175,7 @@ export default function Multas() {
   };
 
   const handleDelete = async (id) => {
+    if (!ehGestao) return;
     if (confirm('Deseja realmente excluir este registro de multa?')) {
       try {
         await deleteMulta(id);
@@ -141,8 +187,15 @@ export default function Multas() {
   };
 
   const multasFiltradas = useMemo(() => {
+    const termo = busca.toLowerCase();
+
     return multas.filter((m) => {
-      const termo = busca.toLowerCase();
+      if (nivelLogado === 'MOTORISTA' && usuarioLogado?.id) {
+        if (String(m.motorista_id) !== String(usuarioLogado.id)) {
+          return false;
+        }
+      }
+
       const placa = m.veiculo_placa || '';
       const auto = m.auto_infracao || '';
       const motorista = m.motorista_nome || '';
@@ -152,7 +205,7 @@ export default function Multas() {
         motorista.toLowerCase().includes(termo)
       );
     });
-  }, [multas, busca]);
+  }, [multas, busca, nivelLogado, usuarioLogado]);
 
   return (
     <>
@@ -163,7 +216,7 @@ export default function Multas() {
         <div style={{ display: 'flex', gap: '10px' }}>
           <button
             className="btn-secondary btn-export-excel"
-            onClick={() => exportarMultasExcel(multas)}
+            onClick={() => exportarMultasExcel(multasFiltradas)}
             title="Exportar Filtrados para Excel"
           >
             <FileSpreadsheet size={18} />
@@ -172,7 +225,7 @@ export default function Multas() {
 
           <button
             className="btn-secondary btn-export-pdf"
-            onClick={() => exportarMultasPDF(multas)}
+            onClick={() => exportarMultasPDF(multasFiltradas)}
             title="Exportar Filtrados para PDF"
           >
             <FileText size={18} /> PDF
@@ -320,20 +373,24 @@ export default function Multas() {
                         >
                           <Eye size={18} />
                         </button>
-                        <button
-                          onClick={() => handleOpenModalEditar(m)}
-                          className="btn-icon-secondary"
-                          title="Editar Multa"
-                        >
-                          <Edit size={18} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(m.id)}
-                          className="btn-icon-danger"
-                          title="Excluir Multa"
-                        >
-                          <Trash2 size={18} />
-                        </button>
+                        {ehGestao && (
+                          <>
+                            <button
+                              onClick={() => handleOpenModalEditar(m)}
+                              className="btn-icon-secondary"
+                              title="Editar Multa"
+                            >
+                              <Edit size={18} />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(m.id)}
+                              className="btn-icon-danger"
+                              title="Excluir Multa"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -358,7 +415,7 @@ export default function Multas() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div
             className="modal-content"
-            style={{ maxWidth: '700px', maxHeight: '90vh', overflowY: 'auto' }}
+            style={{ maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
@@ -373,173 +430,186 @@ export default function Multas() {
 
             <form
               onSubmit={handleSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
             >
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '12px',
-                }}
-              >
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Veículo *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={veiculoId}
-                    onChange={(e) => setVeiculoId(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecione o veículo...</option>
-                    {veiculos.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.placa} - {v.modelo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {/* 1. IDENTIFICAÇÃO E RESPONSÁVEIS */}
+              <div>
+                <div style={sectionTitleStyle}>Identificação e Responsáveis</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Veículo *</label>
+                    <select
+                      className="input-control"
+                      value={veiculoId}
+                      onChange={(e) => setVeiculoId(e.target.value)}
+                      required
+                    >
+                      <option value="">Selecione o veículo...</option>
+                      {veiculos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.placa} - {v.modelo} (
+                          {Number(v.km_atual || 0).toLocaleString('pt-BR')} km)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Motorista Responsável
-                  </label>
-                  <select
-                    className="input-control"
-                    value={motoristaId}
-                    onChange={(e) => setMotoristaId(e.target.value)}
-                  >
-                    <option value="">Nenhum / Não identificado</option>
-                    {motoristas.map((mot) => (
-                      <option key={mot.id} value={mot.id}>
-                        {mot.nome}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  <div>
+                    <label style={fieldLabelStyle}>Motorista Responsável</label>
+                    <select
+                      className="input-control"
+                      value={motoristaId}
+                      onChange={(e) => setMotoristaId(e.target.value)}
+                      disabled={nivelLogado === 'MOTORISTA'}
+                    >
+                      <option value="">Nenhum / Não identificado</option>
+                      {motoristas.map((mot) => (
+                        <option key={mot.id} value={mot.id}>
+                          {mot.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Auto de Infração *
-                  </label>
-                  <input
-                    type="text"
-                    className="input-control"
-                    placeholder="Ex: A123456789"
-                    value={autoInfracao}
-                    onChange={(e) => setAutoInfracao(e.target.value)}
-                    required
-                  />
-                </div>
+                  <div>
+                    <label style={fieldLabelStyle}>Auto de Infração *</label>
+                    <input
+                      type="text"
+                      className="input-control"
+                      placeholder="Ex: A123456789"
+                      value={autoInfracao}
+                      onChange={(e) => setAutoInfracao(e.target.value)}
+                      required
+                    />
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Status *
-                  </label>
-                  <select
-                    className="input-control"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    required
-                  >
-                    <option value="PENDENTE">Pendente</option>
-                    <option value="PAGA">Paga</option>
-                    <option value="RECURSO">Em Recurso</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Data da Infração *
-                  </label>
-                  <input
-                    type="date"
-                    className="input-control"
-                    value={dataInfracao}
-                    onChange={(e) => setDataInfracao(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Hora da Infração
-                  </label>
-                  <input
-                    type="time"
-                    className="input-control"
-                    value={horaInfracao}
-                    onChange={(e) => setHoraInfracao(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Valor (R$) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    className="input-control"
-                    placeholder="0.00"
-                    value={valor}
-                    onChange={(e) => setValor(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    Pontos na CNH
-                  </label>
-                  <input
-                    type="number"
-                    className="input-control"
-                    placeholder="Ex: 4"
-                    value={pontos}
-                    onChange={(e) => setPontos(e.target.value)}
-                  />
+                  <div>
+                    <label style={fieldLabelStyle}>Status *</label>
+                    <select
+                      className="input-control"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                      required
+                    >
+                      <option value="PENDENTE">Pendente</option>
+                      <option value="PAGA">Paga</option>
+                      <option value="RECURSO">Em Recurso</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
+              {/* 2. DATA, HORA E LOCAL */}
               <div>
-                <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                  Localização
-                </label>
-                <input
-                  type="text"
-                  className="input-control"
-                  placeholder="Ex: Av. Brasil, 1500"
-                  value={localizacao}
-                  onChange={(e) => setLocalizacao(e.target.value)}
-                />
+                <div style={sectionTitleStyle}>Data, Hora e Local</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Data da Infração *</label>
+                    <input
+                      type="date"
+                      className="input-control"
+                      value={dataInfracao}
+                      onChange={(e) => setDataInfracao(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>Hora da Infração</label>
+                    <input
+                      type="time"
+                      className="input-control"
+                      value={horaInfracao}
+                      onChange={(e) => setHoraInfracao(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label style={fieldLabelStyle}>Localização</label>
+                    <input
+                      type="text"
+                      className="input-control"
+                      placeholder="Ex: Av. Brasil, 1500"
+                      value={localizacao}
+                      onChange={(e) => setLocalizacao(e.target.value)}
+                    />
+                  </div>
+                </div>
               </div>
 
+              {/* 3. VALORES, PONTUAÇÃO E VENCIMENTO */}
               <div>
-                <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                  Descrição / Infração Cometida
-                </label>
-                <textarea
-                  className="input-control"
-                  rows={2}
-                  placeholder="Detalhes da infração..."
-                  value={descricaoInfracao}
-                  onChange={(e) => setDescricaoInfracao(e.target.value)}
-                  style={{ resize: 'vertical' }}
-                />
-              </div>
+                <div style={sectionTitleStyle}>
+                  Valores, Pontuação e Vencimento
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <div>
+                    <label style={fieldLabelStyle}>Valor (R$) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className="input-control"
+                      placeholder="0.00"
+                      value={valor}
+                      onChange={(e) => setValor(e.target.value)}
+                      required
+                    />
+                  </div>
 
-              <div>
-                <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                  Data de Vencimento
-                </label>
-                <input
-                  type="date"
-                  className="input-control"
-                  value={vencimento}
-                  onChange={(e) => setVencimento(e.target.value)}
-                />
+                  <div>
+                    <label style={fieldLabelStyle}>Pontos na CNH</label>
+                    <input
+                      type="number"
+                      className="input-control"
+                      placeholder="Ex: 4"
+                      value={pontos}
+                      onChange={(e) => setPontos(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label style={fieldLabelStyle}>Data de Vencimento</label>
+                    <input
+                      type="date"
+                      className="input-control"
+                      value={vencimento}
+                      onChange={(e) => setVencimento(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={fieldLabelStyle}>
+                    Descrição / Infração Cometida
+                  </label>
+                  <textarea
+                    className="input-control"
+                    rows={2}
+                    placeholder="Detalhes da infração..."
+                    value={descricaoInfracao}
+                    onChange={(e) => setDescricaoInfracao(e.target.value)}
+                    style={{ resize: 'vertical' }}
+                  />
+                </div>
               </div>
 
               <div className="modal-actions">
@@ -652,3 +722,4 @@ export default function Multas() {
     </>
   );
 }
+ 

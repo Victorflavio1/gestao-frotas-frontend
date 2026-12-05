@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   getMotoristas,
-  createMotorista,
   updateMotorista,
   deleteMotorista,
 } from '../services/motoristaService';
 import {
   Trash2,
   Pencil,
-  Plus,
   X,
   AlertTriangle,
   CheckCircle2,
@@ -36,7 +34,7 @@ export default function Motoristas() {
   const [paginaAtual, setPaginaAtual] = useState(1);
   const itensPorPagina = 10;
 
-  // Estados do Formulário
+  // Estados do Formulário de Edição
   const [nome, setNome] = useState('');
   const [cpf, setCpf] = useState('');
   const [cnh, setCnh] = useState('');
@@ -46,7 +44,7 @@ export default function Motoristas() {
   const carregarMotoristas = async () => {
     try {
       const data = await getMotoristas();
-      setMotoristas(data);
+      setMotoristas(Array.isArray(data) ? data : []);
     } catch (err) {
       const msg =
         err.response?.data?.erro || err.response?.data?.mensagem || err.message;
@@ -64,7 +62,7 @@ export default function Motoristas() {
 
   const formatarCPF = (val) => {
     if (!val) return '';
-    const apenasNumeros = val.replace(/\D/g, '').slice(0, 11);
+    const apenasNumeros = String(val).replace(/\D/g, '').slice(0, 11);
     return apenasNumeros
       .replace(/(\d{3})(\d)/, '$1.$2')
       .replace(/(\d{3})(\d)/, '$1.$2')
@@ -123,10 +121,11 @@ export default function Motoristas() {
   const motoristasFiltrados = useMemo(() => {
     return motoristas.filter((m) => {
       const termo = busca.toLowerCase();
+      const cpfRaw = m.cpf || m.CPF || '';
       const combinaTexto =
         (m.nome && m.nome.toLowerCase().includes(termo)) ||
-        (m.cpf && m.cpf.includes(termo)) ||
-        (m.cnh && m.cnh.includes(termo));
+        (cpfRaw && String(cpfRaw).includes(termo)) ||
+        (m.cnh && String(m.cnh).includes(termo));
 
       const statusCnh = getStatusCnh(m.vencimento_cnh);
       let combinaStatus = true;
@@ -147,20 +146,11 @@ export default function Motoristas() {
     return motoristasFiltrados.slice(inicio, inicio + itensPorPagina);
   }, [motoristasFiltrados, paginaAtual]);
 
-  const handleOpenModalNovo = () => {
-    setEditingId(null);
-    setNome('');
-    setCpf('');
-    setCnh('');
-    setCategoriaCnh('B');
-    setVencimentoCnh('');
-    setShowModal(true);
-  };
-
   const handleEdit = (m) => {
     setEditingId(m.id);
     setNome(m.nome || '');
-    setCpf(m.cpf ? formatarCPF(m.cpf) : '');
+    const cpfAtual = m.cpf || m.CPF || '';
+    setCpf(cpfAtual ? formatarCPF(cpfAtual) : '');
     setCnh(m.cnh || '');
     setCategoriaCnh(m.categoria_cnh || 'B');
 
@@ -178,6 +168,8 @@ export default function Motoristas() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!editingId) return;
+
     const dados = {
       nome,
       cpf,
@@ -187,27 +179,32 @@ export default function Motoristas() {
     };
 
     try {
-      if (editingId) {
-        await updateMotorista(editingId, dados);
-        alert('Motorista atualizado com sucesso!');
-      } else {
-        await createMotorista(dados);
-        alert('Motorista cadastrado com sucesso!');
-      }
+      await updateMotorista(editingId, dados);
+      alert('Motorista atualizado com sucesso!');
       setShowModal(false);
       carregarMotoristas();
     } catch (err) {
-      alert(`Erro: ${err.response?.data?.erro || err.message}`);
+      const msg =
+        err.response?.data?.erro || err.response?.data?.mensagem || err.message;
+      alert(`Erro: ${msg}`);
     }
   };
 
   const handleDelete = async (id) => {
-    if (confirm('Tem certeza que deseja excluir este motorista?')) {
+    if (
+      confirm(
+        'Deseja remover este usuário da listagem de motoristas? A conta de usuário será mantida.',
+      )
+    ) {
       try {
         await deleteMotorista(id);
         carregarMotoristas();
       } catch (err) {
-        alert(`Erro ao excluir: ${err.message}`);
+        const msg =
+          err.response?.data?.erro ||
+          err.response?.data?.mensagem ||
+          err.message;
+        alert(`Erro ao remover motorista: ${msg}`);
       }
     }
   };
@@ -232,9 +229,6 @@ export default function Motoristas() {
             title="Exportar Filtrados para PDF"
           >
             <FileText size={18} /> PDF
-          </button>
-          <button className="btn-primary" onClick={handleOpenModalNovo}>
-            <Plus size={18} /> Novo Motorista
           </button>
         </div>
       </div>
@@ -297,6 +291,7 @@ export default function Motoristas() {
           <tbody>
             {motoristasPaginados.length > 0 ? (
               motoristasPaginados.map((m) => {
+                const cpfExibicao = m.cpf || m.CPF;
                 const dataExibicao = formatarDataOuAno(m.vencimento_cnh);
                 const status = getStatusCnh(m.vencimento_cnh);
 
@@ -332,7 +327,7 @@ export default function Motoristas() {
                 return (
                   <tr key={m.id}>
                     <td style={{ fontWeight: 'bold' }}>{m.nome}</td>
-                    <td>{m.cpf || '-'}</td>
+                    <td>{cpfExibicao ? formatarCPF(cpfExibicao) : '-'}</td>
                     <td>{m.cnh || '-'}</td>
                     <td>{m.categoria_cnh || '-'}</td>
                     <td>
@@ -377,7 +372,7 @@ export default function Motoristas() {
                         <button
                           onClick={() => handleDelete(m.id)}
                           className="btn-icon-danger"
-                          title="Excluir Motorista"
+                          title="Remover da listagem de motoristas"
                         >
                           <Trash2 size={18} />
                         </button>
@@ -448,14 +443,12 @@ export default function Motoristas() {
         </div>
       )}
 
-      {/* MODAL */}
+      {/* MODAL DE EDIÇÃO */}
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>
-                {editingId ? 'Editar Motorista' : 'Cadastrar Novo Motorista'}
-              </h2>
+              <h2>Editar Motorista</h2>
               <button className="btn-close" onClick={() => setShowModal(false)}>
                 <X size={20} />
               </button>
@@ -526,7 +519,7 @@ export default function Motoristas() {
                   Cancelar
                 </button>
                 <button type="submit" className="btn-primary">
-                  {editingId ? 'Atualizar Motorista' : 'Salvar Motorista'}
+                  Atualizar Motorista
                 </button>
               </div>
             </form>

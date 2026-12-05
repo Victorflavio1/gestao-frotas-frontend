@@ -47,18 +47,37 @@ export default function Abastecimentos() {
   const [valorUnitario, setValorUnitario] = useState('');
   const [valorTotal, setValorTotal] = useState('');
   const [posto, setPosto] = useState('');
-  const [tipoCombustivel, setTipoCombustivel] = useState('FLEX');
+  const [tipoCombustivel, setTipoCombustivel] = useState('GASOLINA COMUM');
+
+  const nivelAcesso = (
+    localStorage.getItem('nivel_acesso') ||
+    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel_acesso ||
+    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel ||
+    'MOTORISTA'
+  )
+    .toUpperCase()
+    .trim();
+
+  const podeGerenciar = nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
+  const podeExcluir = podeGerenciar;
 
   const carregarDados = async () => {
     try {
-      const [dataAbast, dataVeic, dataMot] = await Promise.all([
-        getAbastecimentos(),
-        getVeiculos(),
-        getMotoristas(),
-      ]);
-      setAbastecimentos(dataAbast);
-      setVeiculos(dataVeic);
-      setMotoristas(dataMot);
+      const promessas = [getAbastecimentos()];
+
+      if (podeGerenciar) {
+        promessas.push(
+          getVeiculos().catch(() => []),
+          getMotoristas().catch(() => []),
+        );
+      }
+
+      const [dataAbast, dataVeic = [], dataMot = []] =
+        await Promise.all(promessas);
+
+      setAbastecimentos(dataAbast || []);
+      setVeiculos(dataVeic || []);
+      setMotoristas(dataMot || []);
     } catch (err) {
       alert('Erro ao carregar dados de abastecimentos.');
     }
@@ -125,7 +144,7 @@ export default function Abastecimentos() {
     setValorUnitario('');
     setValorTotal('');
     setPosto('');
-    setTipoCombustivel('FLEX');
+    setTipoCombustivel('GASOLINA COMUM');
     setShowModal(true);
   };
 
@@ -153,7 +172,7 @@ export default function Abastecimentos() {
     setValorUnitario(a.valor_unitario || '');
     setValorTotal(a.valor_total || '');
     setPosto(a.posto || '');
-    setTipoCombustivel(a.tipo_combustivel || 'FLEX');
+    setTipoCombustivel(a.tipo_combustivel || 'GASOLINA COMUM');
     setShowModal(true);
   };
 
@@ -221,6 +240,7 @@ export default function Abastecimentos() {
   };
 
   const handleDelete = async (id) => {
+    if (!podeExcluir) return;
     if (confirm('Deseja remover este registro de abastecimento?')) {
       try {
         await deleteAbastecimento(id);
@@ -230,7 +250,6 @@ export default function Abastecimentos() {
       }
     }
   };
-
   // Handlers para Exportação
   const handleExportExcel = () => {
     if (abastecimentosFiltrados.length === 0) {
@@ -417,13 +436,13 @@ export default function Abastecimentos() {
             onChange={(e) => setFiltroCombustivel(e.target.value)}
           >
             <option value="">Todos os Combustíveis</option>
-            <option value="FLEX">FLEX</option>
-            <option value="GASOLINA">GASOLINA</option>
+            <option value="GASOLINA COMUM">GASOLINA COMUM</option>
+            <option value="GASOLINA ADITIVADA">GASOLINA ADITIVADA</option>
+            <option value="ETANOL COMUM">ETANOL COMUM</option>
+            <option value="ETANOL ADITIVADO">ETANOL ADITIVADO</option>
             <option value="DIESEL S10">DIESEL S10</option>
             <option value="DIESEL S500">DIESEL S500</option>
-            <option value="ETANOL">ETANOL</option>
             <option value="ELÉTRICO">ELÉTRICO</option>
-            <option value="HÍBRIDO">HÍBRIDO</option>
             <option value="GNV">GNV</option>
           </select>
         </div>
@@ -502,22 +521,27 @@ export default function Abastecimentos() {
                         ? `${Number(a.km_abastecimento).toLocaleString('pt-BR')} km`
                         : '-'}
                     </td>
+                    {/* Na tabela desktop */}
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'inline-flex', gap: '8px' }}>
-                        <button
-                          onClick={() => handleEdit(a)}
-                          className="btn-icon-primary"
-                          title="Editar Abastecimento"
-                        >
-                          <Pencil size={18} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(a.id)}
-                          className="btn-icon-danger"
-                          title="Remover Abastecimento"
-                        >
-                          <Trash2 size={18} />
-                        </button>
+                        {podeGerenciar && (
+                          <button
+                            onClick={() => handleEdit(a)}
+                            className="btn-icon-primary"
+                            title="Editar Abastecimento"
+                          >
+                            <Pencil size={18} />
+                          </button>
+                        )}
+                        {podeExcluir && (
+                          <button
+                            onClick={() => handleDelete(a.id)}
+                            className="btn-icon-danger"
+                            title="Remover Abastecimento"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -596,22 +620,27 @@ export default function Abastecimentos() {
                   </div>
                 </div>
 
-                <div className="abast-card-actions">
-                  <button
-                    onClick={() => handleEdit(a)}
-                    className="btn-icon-primary"
-                    title="Editar"
-                  >
-                    <Pencil size={18} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(a.id)}
-                    className="btn-icon-danger"
-                    title="Remover"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </div>
+                {/* Nos cards mobile */}
+                {podeGerenciar && (
+                  <div className="abast-card-actions">
+                    <button
+                      onClick={() => handleEdit(a)}
+                      className="btn-icon-primary"
+                      title="Editar"
+                    >
+                      <Pencil size={18} />
+                    </button>
+                    {podeExcluir && (
+                      <button
+                        onClick={() => handleDelete(a.id)}
+                        className="btn-icon-danger"
+                        title="Remover"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -710,13 +739,13 @@ export default function Abastecimentos() {
                   value={tipoCombustivel}
                   onChange={(e) => setTipoCombustivel(e.target.value)}
                 >
-                  <option value="FLEX">FLEX</option>
-                  <option value="GASOLINA">GASOLINA</option>
+                  <option value="GASOLINA COMUM">GASOLINA COMUM</option>
+                  <option value="GASOLINA ADITIVADA">GASOLINA ADITIVADA</option>
+                  <option value="ETANOL COMUM">ETANOL COMUM</option>
+                  <option value="ETANOL ADITIVADO">ETANOL ADITIVADO</option>
                   <option value="DIESEL S10">DIESEL S10</option>
                   <option value="DIESEL S500">DIESEL S500</option>
-                  <option value="ETANOL">ETANOL</option>
                   <option value="ELÉTRICO">ELÉTRICO</option>
-                  <option value="HÍBRIDO">HÍBRIDO</option>
                   <option value="GNV">GNV</option>
                 </select>
               </div>
@@ -739,10 +768,10 @@ export default function Abastecimentos() {
 
               {/* Preço por Litro */}
               <div className="form-group">
-                <label className="form-label">Preço / Litro (Calculado)</label>
+                <label className="form-label">Preço / Litro </label>
                 <input
                   className="input-control"
-                  placeholder="Auto"
+                  placeholder="Automático"
                   type="number"
                   step="0.001"
                   value={valorUnitario}

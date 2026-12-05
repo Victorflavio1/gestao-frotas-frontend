@@ -100,7 +100,10 @@ export default function Dashboard() {
         }
       }
 
-      if (m.status === 'AGENDADA' || (m.proxima_data && new Date(m.proxima_data) >= new Date())) {
+      if (
+        m.status === 'AGENDADA' ||
+        (m.proxima_data && new Date(m.proxima_data) >= new Date())
+      ) {
         proximasRevisoes.push(m);
       }
     });
@@ -157,7 +160,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <h1 className="page-title">Visão Geral da Frota</h1>
+      <h1 className="page-title">Dashboard</h1>
 
       {/* CARDS DE KPIS */}
       <div
@@ -181,7 +184,7 @@ export default function Dashboard() {
           })}`}
           icon={<Wrench color="#f59e0b" />}
         />
-        
+
         {/* CARD DE ABASTECIMENTOS (QUANTIDADE E VALOR TOTAL) */}
         <div
           style={{
@@ -194,13 +197,21 @@ export default function Dashboard() {
           }}
         >
           <div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
+            <p
+              style={{
+                color: 'var(--text-muted)',
+                fontSize: '14px',
+                margin: 0,
+              }}
+            >
               Total Abastecimentos
             </p>
             <h3 style={{ fontSize: '24px', margin: '5px 0 0 0' }}>
               {kpis.totalAbastecimentos}
             </h3>
-            <span style={{ fontSize: '13px', color: '#22c55e', fontWeight: 'bold' }}>
+            <span
+              style={{ fontSize: '13px', color: '#22c55e', fontWeight: 'bold' }}
+            >
               {`R$ ${kpis.valorTotalAbastecimentos.toLocaleString('pt-BR', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -377,17 +388,37 @@ export default function Dashboard() {
                 kpis.proximasRevisoes.map((item) => (
                   <tr key={item.id}>
                     <td style={{ fontWeight: 'bold', color: '#60a5fa' }}>
-                      {item.veiculo_placa} <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>({item.veiculo_modelo})</span>
+                      {item.veiculo_placa}{' '}
+                      <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+                        ({item.veiculo_modelo})
+                      </span>
                     </td>
                     <td>{item.tipo_manutencao}</td>
                     <td>{item.status}</td>
-                    <td>{item.proxima_data ? new Date(item.proxima_data).toLocaleDateString('pt-BR') : '-'}</td>
-                    <td>{item.proxima_km ? `${Number(item.proxima_km).toLocaleString('pt-BR')} km` : '-'}</td>
+                    <td>
+                      {item.proxima_data
+                        ? new Date(item.proxima_data).toLocaleDateString(
+                            'pt-BR',
+                          )
+                        : '-'}
+                    </td>
+                    <td>
+                      {item.proxima_km
+                        ? `${Number(item.proxima_km).toLocaleString('pt-BR')} km`
+                        : '-'}
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', padding: '16px', color: 'var(--text-muted)' }}>
+                  <td
+                    colSpan="5"
+                    style={{
+                      textAlign: 'center',
+                      padding: '16px',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
                     Nenhuma manutenção agendada para os próximos dias.
                   </td>
                 </tr>

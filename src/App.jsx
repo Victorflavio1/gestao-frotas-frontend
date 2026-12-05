@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
-import Login from './pages/Login'; // Garanta que o arquivo de Login existe
+import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Veiculos from './pages/Veiculos';
 import Abastecimentos from './pages/Abastecimentos';
@@ -13,18 +13,60 @@ import Manutencoes from './pages/Manutencoes';
 import Multas from './pages/Multas';
 import Pneus from './pages/Pneus';
 import Documentos from './pages/Documentos';
+import CriarUsuario from './pages/CriarUsuario';
+
+const TODOS_PERFIS = ['MOTORISTA', 'GESTOR', 'ADMIN'];
+const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
 
 export default function App() {
+  const nivelAtual = (localStorage.getItem('nivel_acesso') || '')
+    .toUpperCase()
+    .trim();
+  const rotaInicial = nivelAtual === 'MOTORISTA' ? '/checklists' : '/dashboard';
+
   return (
     <BrowserRouter>
       <Routes>
         {/* Rota Pública */}
         <Route path="/login" element={<Login />} />
-        {/* Todas as páginas internas usam ProtectedRoute e Layout */}
+
+        {/* Rotas operacionais: MOTORISTA, GESTOR e ADMIN */}
+        <Route
+          path="/abastecimentos"
+          element={
+            <ProtectedRoute niveisPermitidos={TODOS_PERFIS}>
+              <Layout>
+                <Abastecimentos />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checklists"
+          element={
+            <ProtectedRoute niveisPermitidos={TODOS_PERFIS}>
+              <Layout>
+                <Checklists />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manutencoes"
+          element={
+            <ProtectedRoute niveisPermitidos={TODOS_PERFIS}>
+              <Layout>
+                <Manutencoes />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Rotas administrativas e de gestão: GESTOR e ADMIN */}
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <Dashboard />
               </Layout>
@@ -34,7 +76,7 @@ export default function App() {
         <Route
           path="/veiculos"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <Veiculos />
               </Layout>
@@ -42,19 +84,9 @@ export default function App() {
           }
         />
         <Route
-          path="/abastecimentos"
-          element={
-            <ProtectedRoute>
-              <Layout>
-                <Abastecimentos />
-              </Layout>
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="/motoristas"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <Motoristas />
               </Layout>
@@ -62,61 +94,48 @@ export default function App() {
           }
         />
         <Route
-          path="/checklists"
-          element={
-            <ProtectedRoute>
-              <Layout>
-                <Checklists />
-              </Layout>
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/manutencoes"
-          element={
-            <ProtectedRoute>
-              <Layout>
-                <Manutencoes />
-              </Layout>
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
           path="/pneus"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <Pneus />
               </Layout>
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/multas"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <Multas />
               </Layout>
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/documentos"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
                 <Documentos />
               </Layout>
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/criar-usuario"
+          element={
+            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
+              <Layout>
+                <CriarUsuario />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
 
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<Navigate to={rotaInicial} replace />} />
+        <Route path="*" element={<Navigate to={rotaInicial} replace />} />
       </Routes>
     </BrowserRouter>
   );

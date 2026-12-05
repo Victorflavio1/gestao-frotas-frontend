@@ -21,6 +21,35 @@ import {
   exportarVeiculosPDF,
 } from '../utils/exportUtils';
 
+const TIPOS_COMBUSTIVEL = [
+  'GASOLINA COMUM',
+  'GASOLINA ADITIVADA',
+  'ETANOL COMUM',
+  'ETANOL ADITIVADO',
+  'DIESEL S10',
+  'DIESEL S500',
+  'ELÉTRICO',
+];
+
+const sectionTitleStyle = {
+  gridColumn: '1 / -1',
+  fontSize: '0.78rem',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
+  color: '#60a5fa',
+  borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
+  paddingBottom: '4px',
+  marginTop: '6px',
+};
+
+const labelStyle = {
+  display: 'block',
+  marginBottom: '4px',
+  color: '#cbd5e1',
+  fontSize: '0.875rem',
+};
+
 export default function Veiculos() {
   const [veiculos, setVeiculos] = useState([]);
   const [showModal, setShowModal] = useState(false);
@@ -48,7 +77,7 @@ export default function Veiculos() {
   const [anoCrlv, setAnoCrlv] = useState('');
   const [status, setStatus] = useState('DISPONIVEL');
   const [numeracao, setNumeracao] = useState('');
-  const [tipoCombustivel, setTipoCombustivel] = useState('FLEX');
+  const [tipoCombustivel, setTipoCombustivel] = useState('GASOLINA COMUM');
   const [tipoVeiculo, setTipoVeiculo] = useState('Carro');
 
   const carregarVeiculos = async () => {
@@ -110,7 +139,7 @@ export default function Veiculos() {
     setAnoCrlv('');
     setStatus('DISPONIVEL');
     setNumeracao('');
-    setTipoCombustivel('FLEX');
+    setTipoCombustivel('GASOLINA COMUM');
     setTipoVeiculo('Carro');
     setShowModal(true);
   };
@@ -135,7 +164,12 @@ export default function Veiculos() {
     else setStatus('DISPONIVEL');
 
     setNumeracao(veiculo.numeracao || '');
-    setTipoCombustivel(veiculo.tipo_combustivel || 'FLEX');
+    const comb = (veiculo.tipo_combustivel || 'GASOLINA COMUM')
+      .toUpperCase()
+      .trim();
+    setTipoCombustivel(
+      TIPOS_COMBUSTIVEL.includes(comb) ? comb : 'GASOLINA COMUM',
+    );
     setTipoVeiculo(veiculo.tipo_veiculo || 'Carro');
     setShowModal(true);
   };
@@ -286,6 +320,7 @@ export default function Veiculos() {
               <th>Tipo</th>
               <th>Status</th>
               <th>Ano CRLV</th>
+              <th>KM Atual</th>
               <th>Marca</th>
               <th>Ano</th>
               <th>Cor</th>
@@ -309,10 +344,22 @@ export default function Veiculos() {
                     <td data-label="Modelo">{v.modelo}</td>
                     <td data-label="Tipo">{v.tipo_veiculo || '-'}</td>
                     <td data-label="Status">{renderStatusBadge(v.status)}</td>
-                    <td data-label="Ano CRLV">
-                      <span className={crlvAtrasado ? 'crlv-vencido' : ''}>
-                        {v.ano_crlv || '-'}
-                      </span>
+                    <td
+                      data-label="Ano CRLV"
+                      style={{
+                        textAlign: 'left',
+                        verticalAlign: 'middle',
+                        color: crlvAtrasado ? '#f87171' : 'inherit',
+                        fontWeight: crlvAtrasado ? 600 : 'normal',
+                      }}
+                    >
+                      {v.ano_crlv || '-'}
+                    </td>
+                    <td
+                      data-label="KM Atual"
+                      style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}
+                    >
+                      {Number(v.km_atual || 0).toLocaleString('pt-BR')} km
                     </td>
                     <td data-label="Marca">{v.marca || '-'}</td>
                     <td data-label="Ano">{v.ano || '-'}</td>
@@ -341,7 +388,7 @@ export default function Veiculos() {
             ) : (
               <tr>
                 <td
-                  colSpan="9"
+                  colSpan="10"
                   style={{ textAlign: 'center', padding: '24px' }}
                 >
                   Nenhum veículo encontrado.
@@ -357,7 +404,7 @@ export default function Veiculos() {
         <div
           style={{
             display: 'flex',
-            justify: 'space-between',
+            justifyContent: 'space-between',
             alignItems: 'center',
             marginTop: '16px',
             color: '#94a3b8',
@@ -415,111 +462,190 @@ export default function Veiculos() {
             </div>
 
             <form onSubmit={handleSubmit} className="form-grid">
-              <input
-                className="input-control"
-                placeholder="Placa *"
-                value={placa}
-                onChange={(e) => setPlaca(e.target.value)}
-                required
-              />
-              <input
-                className="input-control"
-                placeholder="Modelo *"
-                value={modelo}
-                onChange={(e) => setModelo(e.target.value)}
-                required
-              />
+              {/* 1. IDENTIFICAÇÃO */}
+              <div style={sectionTitleStyle}>Identificação</div>
 
-              <select
-                className="input-control"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option value="DISPONIVEL">Disponível</option>
-                <option value="EM_USO">Em Uso</option>
-                <option value="MANUTENCAO">Manutenção</option>
-                <option value="INATIVO">Inativo</option>
-              </select>
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Placa *
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: ABC1D23"
+                  value={placa}
+                  onChange={(e) => setPlaca(e.target.value)}
+                  required
+                />
+              </div>
 
-              <input
-                className="input-control"
-                placeholder="Ano do CRLV (ex: 2026)"
-                type="number"
-                value={anoCrlv}
-                onChange={(e) => setAnoCrlv(e.target.value)}
-              />
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Marca
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: Toyota"
+                  value={marca}
+                  onChange={(e) => setMarca(e.target.value)}
+                />
+              </div>
 
-              <select
-                className="input-control"
-                value={tipoVeiculo}
-                onChange={(e) => setTipoVeiculo(e.target.value)}
-              >
-                <option value="Carro">Carro</option>
-                <option value="Moto">Moto</option>
-                <option value="Caminhonete">Caminhonete</option>
-                <option value="Caminhão">Caminhão</option>
-                <option value="Van">Van</option>
-                <option value="Outro">Outro</option>
-              </select>
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Modelo *
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: Hilux"
+                  value={modelo}
+                  onChange={(e) => setModelo(e.target.value)}
+                  required
+                />
+              </div>
 
-              <select
-                className="input-control"
-                value={tipoCombustivel}
-                onChange={(e) => setTipoCombustivel(e.target.value)}
-              >
-                <option value="FLEX">FLEX</option>
-                <option value="GASOLINA">GASOLINA</option>
-                <option value="DIESEL S10">DIESEL S10</option>
-                <option value="DIESEL S500">DIESEL S500</option>
-                <option value="ETANOL">ETANOL</option>
-                <option value="ELÉTRICO">ELÉTRICO</option>
-                <option value="HÍBRIDO">HÍBRIDO</option>
-              </select>
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Ano de Fabricação
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: 2024"
+                  type="number"
+                  value={ano}
+                  onChange={(e) => setAno(e.target.value)}
+                />
+              </div>
 
-              <input
-                className="input-control"
-                placeholder="Marca"
-                value={marca}
-                onChange={(e) => setMarca(e.target.value)}
-              />
-              <input
-                className="input-control"
-                placeholder="Ano Fab."
-                type="number"
-                value={ano}
-                onChange={(e) => setAno(e.target.value)}
-              />
-              <input
-                className="input-control"
-                placeholder="Cor"
-                value={cor}
-                onChange={(e) => setCor(e.target.value)}
-              />
-              <input
-                className="input-control"
-                placeholder="Numeração (Opcional)"
-                value={numeracao}
-                onChange={(e) => setNumeracao(e.target.value)}
-              />
-              <input
-                className="input-control"
-                placeholder="Renavam"
-                value={renavam}
-                onChange={(e) => setRenavam(e.target.value)}
-              />
-              <input
-                className="input-control"
-                placeholder="Chassi"
-                value={chassi}
-                onChange={(e) => setChassi(e.target.value)}
-              />
-              <input
-                className="input-control"
-                placeholder="KM Atual"
-                type="number"
-                value={kmAtual}
-                onChange={(e) => setKmAtual(e.target.value)}
-              />
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Cor
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: Prata"
+                  value={cor}
+                  onChange={(e) => setCor(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Numeração (Opcional)
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: 01"
+                  value={numeracao}
+                  onChange={(e) => setNumeracao(e.target.value)}
+                />
+              </div>
+
+              {/* 2. OPERAÇÃO E COMBUSTÍVEL */}
+              <div style={sectionTitleStyle}>Operação e Combustível</div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Status
+                </label>
+                <select
+                  className="input-control"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="DISPONIVEL">Disponível</option>
+                  <option value="EM_USO">Em Uso</option>
+                  <option value="MANUTENCAO">Manutenção</option>
+                  <option value="INATIVO">Inativo</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Tipo de Veículo
+                </label>
+                <select
+                  className="input-control"
+                  value={tipoVeiculo}
+                  onChange={(e) => setTipoVeiculo(e.target.value)}
+                >
+                  <option value="Carro">Carro</option>
+                  <option value="Moto">Moto</option>
+                  <option value="Caminhonete">Caminhonete</option>
+                  <option value="Caminhão">Caminhão</option>
+                  <option value="Van">Van</option>
+                  <option value="Outro">Outro</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Tipo de Combustível
+                </label>
+                <select
+                  className="input-control"
+                  value={tipoCombustivel}
+                  onChange={(e) => setTipoCombustivel(e.target.value)}
+                >
+                  {TIPOS_COMBUSTIVEL.map((tipo) => (
+                    <option key={tipo} value={tipo}>
+                      {tipo}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  KM Atual
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: 45000"
+                  type="number"
+                  value={kmAtual}
+                  onChange={(e) => setKmAtual(e.target.value)}
+                />
+              </div>
+
+              {/* 3. DOCUMENTAÇÃO E CHASSI */}
+              <div style={sectionTitleStyle}>Documentação e Chassi</div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Ano CRLV
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Ex: 2026"
+                  type="number"
+                  value={anoCrlv}
+                  onChange={(e) => setAnoCrlv(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Renavam
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Número do Renavam"
+                  value={renavam}
+                  onChange={(e) => setRenavam(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="form-label" style={labelStyle}>
+                  Chassi
+                </label>
+                <input
+                  className="input-control"
+                  placeholder="Número do Chassi"
+                  value={chassi}
+                  onChange={(e) => setChassi(e.target.value)}
+                />
+              </div>
 
               <div className="modal-actions">
                 <button

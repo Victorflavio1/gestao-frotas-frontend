@@ -2,14 +2,19 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wrench,
   Truck,
-  CheckSquare,
   Fuel,
   DollarSign,
   AlertTriangle,
+  LayoutDashboard,
+  Clock,
+  Gauge,
 } from 'lucide-react';
 import { getVeiculos } from '../services/veiculoService';
 import { getAbastecimentos } from '../services/abastecimentoService';
 import { getManutencoes } from '../services/manutencaoService';
+import { getPneus } from '../services/pneuService';
+import { gerarAlertasPreventivosDashboard } from '../utils/preventivaUtils';
+import { gerarAlertasPneus } from '../utils/pneusUtils';
 
 import {
   BarChart,
@@ -26,23 +31,61 @@ import {
 
 const CORES_PIE = ['#3b82f6', '#22c55e', '#eab308', '#ef4444', '#a855f7'];
 
+const cardStyle = {
+  backgroundColor: 'var(--bg-card)',
+  padding: '20px',
+  borderRadius: '8px',
+  border: '1px solid rgba(255, 255, 255, 0.08)',
+};
+
+const thStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const tdStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const formatarMoeda = (valor) =>
+  Number(valor || 0).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+
+const formatarDataCurta = (valor) => {
+  if (!valor) return '-';
+  const texto = String(valor).trim();
+  const iso = texto.length >= 10 ? texto.slice(0, 10) : texto;
+  const dataObj = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? new Date(`${iso}T00:00:00`)
+    : new Date(texto);
+  return Number.isNaN(dataObj.getTime())
+    ? texto
+    : dataObj.toLocaleDateString('pt-BR');
+};
+
 export default function Dashboard() {
   const [veiculos, setVeiculos] = useState([]);
   const [abastecimentos, setAbastecimentos] = useState([]);
   const [manutencoes, setManutencoes] = useState([]);
+  const [pneus, setPneus] = useState([]);
   const [carregando, setCarregando] = useState(true);
 
   useEffect(() => {
     async function carregarDados() {
       try {
-        const [dataVeic, dataAbast, dataManut] = await Promise.all([
+        const [dataVeic, dataAbast, dataManut, dataPneus] = await Promise.all([
           getVeiculos().catch(() => []),
           getAbastecimentos().catch(() => []),
           getManutencoes().catch(() => []),
+          getPneus().catch(() => []),
         ]);
         setVeiculos(dataVeic || []);
         setAbastecimentos(dataAbast || []);
         setManutencoes(dataManut || []);
+        setPneus(dataPneus || []);
       } catch (err) {
         console.error('Erro ao carregar dados do dashboard:', err);
       } finally {
@@ -54,18 +97,19 @@ export default function Dashboard() {
 
   // CÁLCULO DOS KPIS
   const kpis = useMemo(() => {
-    const hoje = new Date().toISOString().split('T')[0];
-    const mesAtual = new Date().getMonth();
-    const anoAtual = new Date().getFullYear();
+    const agora = new Date();
+    const hojeIso = agora.toISOString().split('T')[0];
+    const mesAtual = agora.getMonth();
+    const anoAtual = agora.getFullYear();
+    const fimDeHoje = new Date(`${hojeIso}T23:59:59`);
 
-    // Veículos Ativos (Disponível ou Em Uso)
     const ativos = veiculos.filter((v) => {
       const st = (v.status || '').toUpperCase();
       return st.includes('DISP') || st.includes('USO') || st.includes('OCUP');
     }).length;
 
-    // Abastecimentos e Gastos
     let abastecimentosHoje = 0;
+    let abastecimentosMes = 0;
     let totalGastoAbastMes = 0;
     let valorTotalAbastecimentos = 0;
 
@@ -77,32 +121,66 @@ export default function Dashboard() {
       if (!dataRaw) return;
 
       const dataIso = dataRaw.toString().split('T')[0];
-      if (dataIso === hoje) {
+      if (dataIso === hojeIso) {
         abastecimentosHoje += 1;
       }
 
-      const d = new Date(dataRaw);
-      if (d.getMonth() === mesAtual && d.getFullYear() === anoAtual) {
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(dataIso)
+        ? new Date(`${dataIso}T00:00:00`)
+        : new Date(dataRaw);
+
+      if (
+        !Number.isNaN(d.getTime()) &&
+        d.getMonth() === mesAtual &&
+        d.getFullYear() === anoAtual
+      ) {
+        abastecimentosMes += 1;
         totalGastoAbastMes += valor;
       }
     });
 
-    // Gastos de Manutenção do Mês e Próximas Revisões
     let totalGastoManutMes = 0;
+    let manutencoesMes = 0;
     const proximasRevisoes = [];
 
     manutencoes.forEach((m) => {
       const dataRaw = m.data_manutencao;
       if (dataRaw) {
-        const d = new Date(dataRaw);
-        if (d.getMonth() === mesAtual && d.getFullYear() === anoAtual) {
-          totalGastoManutMes += Number(m.custo_total || 0);
+        const isoManut = dataRaw.toString().split('T')[0];
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(isoManut)
+          ? new Date(`${isoManut}T00:00:00`)
+          : new Date(dataRaw);
+
+        if (
+          !Number.isNaN(d.getTime()) &&
+          d.getMonth() === mesAtual &&
+          d.getFullYear() === anoAtual
+        ) {
+          manutencoesMes += 1;
+          totalGastoManutMes += Number(m.custo_total || m.valor || 0);
         }
       }
 
+      const statusUpper = String(m.status || '')
+        .toUpperCase()
+        .trim();
+      const isConcluidaOuCancelada =
+        statusUpper.includes('CONCLUID') ||
+        statusUpper.includes('CANCEL') ||
+        statusUpper.includes('FINALIZ');
+
+      const proxIso = m.proxima_data
+        ? String(m.proxima_data).split('T')[0]
+        : '';
+      const proxDataObj = proxIso ? new Date(`${proxIso}T23:59:59`) : null;
+
       if (
-        m.status === 'AGENDADA' ||
-        (m.proxima_data && new Date(m.proxima_data) >= new Date())
+        !isConcluidaOuCancelada &&
+        (statusUpper === 'AGENDADA' ||
+          statusUpper === 'EM_ANDAMENTO' ||
+          (proxDataObj &&
+            !Number.isNaN(proxDataObj.getTime()) &&
+            proxDataObj >= fimDeHoje))
       ) {
         proximasRevisoes.push(m);
       }
@@ -112,6 +190,8 @@ export default function Dashboard() {
       veiculosAtivos: ativos,
       totalVeiculos: veiculos.length,
       abastecimentosHoje,
+      abastecimentosMes,
+      manutencoesMes,
       totalAbastecimentos: abastecimentos.length,
       valorTotalAbastecimentos,
       totalGastoMes: totalGastoAbastMes + totalGastoManutMes,
@@ -120,17 +200,38 @@ export default function Dashboard() {
     };
   }, [veiculos, abastecimentos, manutencoes]);
 
+  // ALERTAS PREVENTIVOS (SOMENTE NO DASHBOARD: ÓLEO + DEMAIS COMPONENTES POR KM OU DATA)
+  const alertasPreventivos = useMemo(
+    () => gerarAlertasPreventivosDashboard({ veiculos, manutencoes }),
+    [veiculos, manutencoes],
+  );
+
+  // ALERTAS DE VIDA ÚTIL DE PNEUS VINCULADOS (PRÓXIMOS OU NO LIMITE DE KM RODADOS)
+  const alertasPneus = useMemo(
+    () => gerarAlertasPneus(pneus, veiculos),
+    [pneus, veiculos],
+  );
+
   // GRÁFICO 1: Top 5 Veículos por Maior Gasto (Abastecimento)
   const dadosGastosPorVeiculo = useMemo(() => {
     const mapa = {};
     abastecimentos.forEach((a) => {
-      const placa = a.placa || a.veiculo_placa || `ID ${a.veiculo_id}`;
+      const placa = String(
+        a.placa || a.veiculo_placa || `ID ${a.veiculo_id || '-'}`,
+      ).toUpperCase();
+      const modelo = a.veiculo_modelo || a.modelo || '';
       const valor = Number(a.valor_total || a.valor || 0);
-      mapa[placa] = (mapa[placa] || 0) + valor;
+
+      if (!mapa[placa]) {
+        mapa[placa] = { placa, modelo, total: 0 };
+      }
+      mapa[placa].total += valor;
+      if (!mapa[placa].modelo && modelo) {
+        mapa[placa].modelo = modelo;
+      }
     });
 
-    return Object.keys(mapa)
-      .map((placa) => ({ placa, total: mapa[placa] }))
+    return Object.values(mapa)
       .sort((a, b) => b.total - a.total)
       .slice(0, 5);
   }, [abastecimentos]);
@@ -138,16 +239,24 @@ export default function Dashboard() {
   // GRÁFICO 2: Distribuição por Tipo de Combustível
   const dadosCombustivel = useMemo(() => {
     const mapa = {};
+    let somaGeral = 0;
+
     abastecimentos.forEach((a) => {
-      const tipo = a.tipo_combustivel || a.combustivel || 'FLEX';
+      const tipo = String(
+        a.tipo_combustivel || a.combustivel || 'FLEX',
+      ).toUpperCase();
       const valor = Number(a.valor_total || a.valor || 0);
       mapa[tipo] = (mapa[tipo] || 0) + valor;
+      somaGeral += valor;
     });
 
-    return Object.keys(mapa).map((tipo) => ({
-      name: tipo,
-      value: mapa[tipo],
-    }));
+    return Object.keys(mapa)
+      .map((tipo) => ({
+        name: tipo,
+        value: mapa[tipo],
+        percentual: somaGeral > 0 ? (mapa[tipo] / somaGeral) * 100 : 0,
+      }))
+      .sort((a, b) => b.value - a.value);
   }, [abastecimentos]);
 
   if (carregando) {
@@ -160,7 +269,20 @@ export default function Dashboard() {
 
   return (
     <>
-      <h1 className="page-title">Dashboard</h1>
+      <div className="page-header" style={{ marginBottom: '16px' }}>
+        <h1
+          className="page-title"
+          style={{
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <LayoutDashboard size={24} />
+          Dashboard
+        </h1>
+      </div>
 
       {/* CARDS DE KPIS */}
       <div
@@ -174,26 +296,32 @@ export default function Dashboard() {
         <Card
           title="Veículos Ativos"
           value={`${kpis.veiculosAtivos} / ${kpis.totalVeiculos}`}
-          icon={<Truck color="#3b82f6" />}
-        />
-        <Card
-          title="Manutenções (Mês)"
-          value={`R$ ${kpis.totalGastoManutMes.toLocaleString('pt-BR', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`}
-          icon={<Wrench color="#f59e0b" />}
+          subtitle={
+            kpis.totalVeiculos === 1
+              ? '1 veículo na frota'
+              : `${kpis.totalVeiculos} veículos na frota`
+          }
+          icon={<Truck color="#3b82f6" size={26} />}
         />
 
-        {/* CARD DE ABASTECIMENTOS (QUANTIDADE E VALOR TOTAL) */}
+        <Card
+          title="Manutenções (Mês)"
+          value={formatarMoeda(kpis.totalGastoManutMes)}
+          subtitle={
+            kpis.manutencoesMes === 1
+              ? '1 registo no mês atual'
+              : `${kpis.manutencoesMes} registos no mês atual`
+          }
+          icon={<Wrench color="#f59e0b" size={26} />}
+        />
+
         <div
           style={{
-            backgroundColor: 'var(--bg-card)',
-            padding: '20px',
-            borderRadius: '8px',
+            ...cardStyle,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '12px',
           }}
         >
           <div>
@@ -206,28 +334,34 @@ export default function Dashboard() {
             >
               Total Abastecimentos
             </p>
-            <h3 style={{ fontSize: '24px', margin: '5px 0 0 0' }}>
+            <h3
+              style={{
+                fontSize: '24px',
+                margin: '6px 0 4px 0',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
               {kpis.totalAbastecimentos}
             </h3>
             <span
-              style={{ fontSize: '13px', color: '#22c55e', fontWeight: 'bold' }}
+              style={{
+                fontSize: '13px',
+                color: '#22c55e',
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+              }}
             >
-              {`R$ ${kpis.valorTotalAbastecimentos.toLocaleString('pt-BR', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}`}
+              {formatarMoeda(kpis.valorTotalAbastecimentos)}
             </span>
           </div>
-          <Fuel color="#eab308" size={28} />
+          <Fuel color="#eab308" size={26} style={{ flexShrink: 0 }} />
         </div>
 
         <Card
           title="Gasto Total (Mês)"
-          value={`R$ ${kpis.totalGastoMes.toLocaleString('pt-BR', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`}
-          icon={<DollarSign color="#a855f7" />}
+          value={formatarMoeda(kpis.totalGastoMes)}
+          subtitle="Abastecimentos + Manutenções"
+          icon={<DollarSign color="#a855f7" size={26} />}
         />
       </div>
 
@@ -235,129 +369,578 @@ export default function Dashboard() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
           gap: '20px',
           marginBottom: '24px',
         }}
       >
         {/* GRÁFICO 1: TOP 5 GASTOS */}
-        <div
-          style={{
-            backgroundColor: 'var(--bg-card)',
-            padding: '20px',
-            borderRadius: '8px',
-          }}
-        >
-          <h3
+        <div style={cardStyle}>
+          <div
             style={{
-              fontSize: '16px',
-              marginTop: 0,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'baseline',
+              gap: '8px',
               marginBottom: '16px',
-              color: 'var(--text-main, #fff)',
+              flexWrap: 'wrap',
             }}
           >
-            Top 5 Veículos - Maior Gasto (R$)
-          </h3>
-          <div style={{ width: '100%', height: 260 }}>
+            <h3
+              style={{
+                fontSize: '16px',
+                margin: 0,
+                color: 'var(--text-main, #fff)',
+              }}
+            >
+              Top 5 Veículos - Maior Gasto (R$)
+            </h3>
+            {dadosGastosPorVeiculo.length > 0 &&
+              dadosGastosPorVeiculo.length < 5 && (
+                <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+                  {dadosGastosPorVeiculo.length} de 5 com registo
+                </span>
+              )}
+          </div>
+
+          <div style={{ width: '100%', height: 280 }}>
             {dadosGastosPorVeiculo.length > 0 ? (
               <ResponsiveContainer>
-                <BarChart data={dadosGastosPorVeiculo}>
+                <BarChart
+                  data={dadosGastosPorVeiculo}
+                  margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
+                >
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="rgba(255,255,255,0.08)"
                   />
                   <XAxis dataKey="placa" stroke="#94a3b8" />
-                  <YAxis stroke="#94a3b8" />
+                  <YAxis
+                    stroke="#94a3b8"
+                    tickFormatter={(val) =>
+                      `R$ ${Number(val || 0).toLocaleString('pt-BR', {
+                        maximumFractionDigits: 0,
+                      })}`
+                    }
+                    width={78}
+                  />
                   <Tooltip
-                    formatter={(val) => [
-                      `R$ ${Number(val).toFixed(2)}`,
-                      'Gasto Total',
-                    ]}
+                    formatter={(val) => [formatarMoeda(val), 'Gasto Total']}
+                    labelFormatter={(label, payload) => {
+                      const item = payload?.[0]?.payload;
+                      return item?.modelo ? `${label} (${item.modelo})` : label;
+                    }}
                     contentStyle={{
                       backgroundColor: '#1e293b',
                       borderColor: '#334155',
                       color: '#fff',
+                      borderRadius: '8px',
                     }}
                   />
-                  <Bar dataKey="total" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                  <Bar
+                    dataKey="total"
+                    fill="#3b82f6"
+                    maxBarSize={68}
+                    radius={[4, 4, 0, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p style={{ color: 'var(--text-muted)' }}>
+              <div
+                style={{
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--text-muted)',
+                }}
+              >
                 Nenhum dado de abastecimento.
-              </p>
+              </div>
             )}
           </div>
         </div>
 
         {/* GRÁFICO 2: POR COMBUSTÍVEL */}
-        <div
-          style={{
-            backgroundColor: 'var(--bg-card)',
-            padding: '20px',
-            borderRadius: '8px',
-          }}
-        >
+        <div style={cardStyle}>
           <h3
             style={{
               fontSize: '16px',
               marginTop: 0,
-              marginBottom: '16px',
+              marginBottom: '12px',
               color: 'var(--text-main, #fff)',
             }}
           >
             Gastos por Tipo de Combustível
           </h3>
-          <div style={{ width: '100%', height: 260 }}>
-            {dadosCombustivel.length > 0 ? (
-              <ResponsiveContainer>
-                <PieChart>
-                  <Pie
-                    data={dadosCombustivel}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    label={(entry) => entry.name}
-                  >
-                    {dadosCombustivel.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={CORES_PIE[index % CORES_PIE.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(val) => [
-                      `R$ ${Number(val).toFixed(2)}`,
-                      'Gasto',
-                    ]}
-                    contentStyle={{
-                      backgroundColor: '#1e293b',
-                      borderColor: '#334155',
-                      color: '#fff',
+
+          {dadosCombustivel.length > 0 ? (
+            <>
+              <div style={{ width: '100%', height: 215 }}>
+                <ResponsiveContainer>
+                  <PieChart>
+                    <Pie
+                      data={dadosCombustivel}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={76}
+                      labelLine={false}
+                      label={({ percentual }) =>
+                        percentual >= 8 ? `${percentual.toFixed(0)}%` : ''
+                      }
+                    >
+                      {dadosCombustivel.map((entry, index) => (
+                        <Cell
+                          key={`cell-${entry.name}-${index}`}
+                          fill={CORES_PIE[index % CORES_PIE.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(val, _name, item) => {
+                        const pct = item?.payload?.percentual;
+                        const sufixo =
+                          typeof pct === 'number'
+                            ? ` (${pct.toFixed(1)}%)`
+                            : '';
+                        return [`${formatarMoeda(val)}${sufixo}`, 'Gasto'];
+                      }}
+                      contentStyle={{
+                        backgroundColor: '#1e293b',
+                        borderColor: '#334155',
+                        color: '#fff',
+                        borderRadius: '8px',
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                  gap: '12px 20px',
+                  marginTop: '6px',
+                }}
+              >
+                {dadosCombustivel.map((item, index) => (
+                  <div
+                    key={item.name}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '12.5px',
+                      color: '#e2e8f0',
                     }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <p style={{ color: 'var(--text-muted)' }}>
-                Nenhum dado de abastecimento.
-              </p>
-            )}
-          </div>
+                  >
+                    <span
+                      style={{
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '50%',
+                        backgroundColor: CORES_PIE[index % CORES_PIE.length],
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span style={{ fontWeight: 600 }}>{item.name}</span>
+                    <span
+                      style={{
+                        color: '#94a3b8',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {formatarMoeda(item.value)} ({item.percentual.toFixed(0)}
+                      %)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div
+              style={{
+                height: 280,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Nenhum dado de abastecimento.
+            </div>
+          )}
         </div>
       </div>
 
-      {/* TABELA DE PRÓXIMAS MANUTENÇÕES / ALERTAS */}
+      {/* ALERTAS DE MANUTENÇÃO PREVENTIVA (SOMENTE NO DASHBOARD: KM OU DATA) */}
+      <div style={{ ...cardStyle, marginBottom: '24px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            marginBottom: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '16px',
+              margin: 0,
+              color: 'var(--text-main, #fff)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <AlertTriangle size={18} color="#f59e0b" />
+            Alertas de Manutenção Preventiva (Óleo e Componentes)
+          </h3>
+          <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+            {alertasPreventivos.length}{' '}
+            {alertasPreventivos.length === 1
+              ? 'alerta ativo'
+              : 'alertas ativos'}
+          </span>
+        </div>
+
+        <div className="table-container" style={{ margin: 0 }}>
+          <table className="custom-table">
+            <thead>
+              <tr>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Veículo</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>
+                  Componente / Serviço
+                </th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>
+                  Última Execução (KM)
+                </th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>KM Atual</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>
+                  Alerta (KM / Data)
+                </th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alertasPreventivos.length > 0 ? (
+                alertasPreventivos.map((alerta) => {
+                  const vencida = alerta.severidade === 'VENCIDA';
+                  return (
+                    <tr key={alerta.id}>
+                      <td
+                        data-label="Veículo"
+                        style={{
+                          ...tdStyle,
+                          fontWeight: 700,
+                          color: '#60a5fa',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {alerta.placa || '-'}{' '}
+                        {alerta.modelo && (
+                          <span
+                            style={{
+                              fontSize: '0.8rem',
+                              color: '#94a3b8',
+                              fontWeight: 400,
+                            }}
+                          >
+                            ({alerta.modelo})
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        data-label="Componente / Serviço"
+                        style={{ ...tdStyle, fontWeight: 600 }}
+                      >
+                        {alerta.componente}
+                      </td>
+                      <td
+                        data-label="Última Execução (KM)"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'right',
+                          whiteSpace: 'nowrap',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {alerta.kmUltimaTroca
+                          ? `${Number(alerta.kmUltimaTroca).toLocaleString('pt-BR')} km`
+                          : '-'}
+                      </td>
+                      <td
+                        data-label="KM Atual"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'right',
+                          whiteSpace: 'nowrap',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {alerta.kmAtual
+                          ? `${Number(alerta.kmAtual).toLocaleString('pt-BR')} km`
+                          : '-'}
+                      </td>
+                      <td
+                        data-label="Alerta (KM / Data)"
+                        style={{ ...tdStyle }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '3px',
+                            fontSize: '0.85rem',
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontWeight: 600,
+                              color: vencida ? '#f87171' : '#fbbf24',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <Gauge size={14} />
+                            {alerta.motivoResumo}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: '0.78rem',
+                              color: '#94a3b8',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <Clock size={13} />
+                            Próx. KM:{' '}
+                            {alerta.proximaKm
+                              ? `${Number(alerta.proximaKm).toLocaleString('pt-BR')} km`
+                              : '-'}{' '}
+                            • Próx. Data:{' '}
+                            {formatarDataCurta(alerta.proximaData)}
+                          </span>
+                        </div>
+                      </td>
+                      <td
+                        data-label="Situação"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'center',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span
+                          className="status-badge"
+                          style={{
+                            backgroundColor: vencida
+                              ? 'rgba(239, 68, 68, 0.16)'
+                              : 'rgba(234, 179, 8, 0.16)',
+                            color: vencida ? '#f87171' : '#eab308',
+                          }}
+                        >
+                          {vencida ? 'VENCIDA' : 'PRÓXIMA'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td
+                    colSpan="6"
+                    style={{
+                      ...tdStyle,
+                      textAlign: 'center',
+                      padding: '20px',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    Nenhuma troca de óleo ou revisão preventiva próxima ou
+                    vencida no momento.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Alertas de Limite de KM dos Pneus Vinculados */}
       <div
+        className="card"
         style={{
-          backgroundColor: 'var(--bg-card)',
+          backgroundColor: '#1e293b',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: '12px',
           padding: '20px',
-          borderRadius: '8px',
+          marginBottom: '24px',
         }}
       >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            marginBottom: '14px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertTriangle size={18} color="#38bdf8" />
+            <h3
+              style={{
+                margin: 0,
+                fontSize: '1rem',
+                fontWeight: 700,
+                color: '#f8fafc',
+              }}
+            >
+              Alertas de Vida Útil de Pneus (Limite de KM)
+            </h3>
+          </div>
+          <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+            {alertasPneus.length}{' '}
+            {alertasPneus.length === 1 ? 'alerta ativo' : 'alertas ativos'}
+          </span>
+        </div>
+
+        {alertasPneus.length === 0 ? (
+          <div
+            style={{ color: '#94a3b8', fontSize: '0.88rem', padding: '6px 0' }}
+          >
+            Nenhum pneu vinculado próximo ou no limite de KM rodados no momento.
+          </div>
+        ) : (
+          <div className="table-container" style={{ margin: 0 }}>
+            <table className="custom-table">
+              <thead>
+                <tr>
+                  <th style={{ ...thStyle, textAlign: 'left' }}>
+                    Identificador
+                  </th>
+                  <th style={{ ...thStyle, textAlign: 'left' }}>Veículo</th>
+                  <th style={{ ...thStyle, textAlign: 'left' }}>
+                    Pneu / Estado
+                  </th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>KM Inst.</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>
+                    Rodado / Limite
+                  </th>
+                  <th style={{ ...thStyle, textAlign: 'center' }}>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {alertasPneus.map((alerta) => {
+                  const vencido = alerta.nivelAlerta === 'VENCIDO';
+                  const badgeBg = vencido
+                    ? 'rgba(239, 68, 68, 0.16)'
+                    : 'rgba(234, 179, 8, 0.16)';
+                  const badgeColor = vencido ? '#f87171' : '#eab308';
+                  const restanteTexto =
+                    alerta.kmRestantes <= 0
+                      ? `Excedido em ${Math.abs(alerta.kmRestantes).toLocaleString('pt-BR')} km`
+                      : `Faltam ${alerta.kmRestantes.toLocaleString('pt-BR')} km`;
+
+                  return (
+                    <tr key={alerta.id}>
+                      <td
+                        data-label="Identificador"
+                        style={{
+                          ...tdStyle,
+                          fontWeight: 700,
+                          color: '#38bdf8',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {alerta.identificador}
+                      </td>
+                      <td
+                        data-label="Veículo"
+                        style={{
+                          ...tdStyle,
+                          fontWeight: 700,
+                          color: '#60a5fa',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {alerta.veiculoLabel}
+                      </td>
+                      <td data-label="Pneu / Estado" style={tdStyle}>
+                        <span style={{ fontWeight: 600 }}>
+                          {alerta.marca} ({alerta.medida})
+                        </span>{' '}
+                        <span style={{ color: '#94a3b8', fontSize: '0.82rem' }}>
+                          • {alerta.estadoGeral}
+                        </span>
+                      </td>
+                      <td
+                        data-label="KM Inst."
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'right',
+                          whiteSpace: 'nowrap',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {alerta.kmInstalacao.toLocaleString('pt-BR')} km
+                      </td>
+                      <td
+                        data-label="Rodado / Limite"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'right',
+                          whiteSpace: 'nowrap',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        <div style={{ color: badgeColor, fontWeight: 700 }}>
+                          {alerta.kmRodados.toLocaleString('pt-BR')} /{' '}
+                          {alerta.limiteKm.toLocaleString('pt-BR')} km
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                          {restanteTexto}
+                        </div>
+                      </td>
+                      <td
+                        data-label="Situação"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'center',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span
+                          className="status-badge"
+                          style={{
+                            backgroundColor: badgeBg,
+                            color: badgeColor,
+                          }}
+                        >
+                          {alerta.rotuloStatus}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* TABELA DE PRÓXIMAS MANUTENÇÕES / ALERTAS */}
+      <div style={cardStyle}>
         <h3
           style={{
             fontSize: '16px',
@@ -372,37 +955,106 @@ export default function Dashboard() {
           <AlertTriangle size={18} color="#f59e0b" />
           Próximas Manutenções Programadas
         </h3>
-        <div className="table-container">
+
+        <div className="table-container" style={{ margin: 0 }}>
           <table className="custom-table">
             <thead>
               <tr>
-                <th>Veículo</th>
-                <th>Tipo</th>
-                <th>Status</th>
-                <th>Próxima Data</th>
-                <th>Próxima KM</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Veículo</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Tipo</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>Status</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Próxima Data</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Próxima KM</th>
               </tr>
             </thead>
             <tbody>
               {kpis.proximasRevisoes.length > 0 ? (
                 kpis.proximasRevisoes.map((item) => (
                   <tr key={item.id}>
-                    <td style={{ fontWeight: 'bold', color: '#60a5fa' }}>
-                      {item.veiculo_placa}{' '}
-                      <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                        ({item.veiculo_modelo})
-                      </span>
+                    <td
+                      data-label="Veículo"
+                      style={{
+                        ...tdStyle,
+                        fontWeight: 700,
+                        color: '#60a5fa',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {String(item.veiculo_placa || '').toUpperCase()}{' '}
+                      {item.veiculo_modelo && (
+                        <span
+                          style={{
+                            fontSize: '0.8rem',
+                            color: '#94a3b8',
+                            fontWeight: 400,
+                          }}
+                        >
+                          ({item.veiculo_modelo})
+                        </span>
+                      )}
                     </td>
-                    <td>{item.tipo_manutencao}</td>
-                    <td>{item.status}</td>
-                    <td>
-                      {item.proxima_data
-                        ? new Date(item.proxima_data).toLocaleDateString(
-                            'pt-BR',
-                          )
-                        : '-'}
+                    <td
+                      data-label="Tipo"
+                      style={{ ...tdStyle, whiteSpace: 'nowrap' }}
+                    >
+                      {item.tipo_manutencao || item.tipo || '-'}
                     </td>
-                    <td>
+                    <td
+                      data-label="Status"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {(() => {
+                        const statusNorm = String(item.status || '')
+                          .toUpperCase()
+                          .trim()
+                          .replace(/_/g, ' ');
+                        const isAgendada = statusNorm === 'AGENDADA';
+                        const isEmAndamento = statusNorm === 'EM ANDAMENTO';
+
+                        const labelStatus = statusNorm || '-';
+                        const bgColor = isAgendada
+                          ? 'rgba(59, 130, 246, 0.18)'
+                          : isEmAndamento
+                            ? 'rgba(234, 179, 8, 0.18)'
+                            : 'rgba(148, 163, 184, 0.16)';
+                        const textColor = isAgendada
+                          ? '#60a5fa'
+                          : isEmAndamento
+                            ? '#eab308'
+                            : '#cbd5e1';
+
+                        return (
+                          <span
+                            className="status-badge"
+                            style={{
+                              backgroundColor: bgColor,
+                              color: textColor,
+                            }}
+                          >
+                            {labelStatus}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    <td
+                      data-label="Próxima Data"
+                      style={{ ...tdStyle, whiteSpace: 'nowrap' }}
+                    >
+                      {formatarDataCurta(item.proxima_data)}
+                    </td>
+                    <td
+                      data-label="Próxima KM"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'right',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
                       {item.proxima_km
                         ? `${Number(item.proxima_km).toLocaleString('pt-BR')} km`
                         : '-'}
@@ -414,8 +1066,9 @@ export default function Dashboard() {
                   <td
                     colSpan="5"
                     style={{
+                      ...tdStyle,
                       textAlign: 'center',
-                      padding: '16px',
+                      padding: '20px',
                       color: 'var(--text-muted)',
                     }}
                   >
@@ -431,23 +1084,33 @@ export default function Dashboard() {
   );
 }
 
-const Card = ({ title, value, icon }) => (
+const Card = ({ title, value, subtitle, icon }) => (
   <div
     style={{
-      backgroundColor: 'var(--bg-card)',
-      padding: '20px',
-      borderRadius: '8px',
+      ...cardStyle,
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: '12px',
     }}
   >
     <div>
       <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
         {title}
       </p>
-      <h3 style={{ fontSize: '24px', margin: '5px 0 0 0' }}>{value}</h3>
+      <h3
+        style={{
+          fontSize: '24px',
+          margin: '6px 0 4px 0',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        {value}
+      </h3>
+      {subtitle && (
+        <span style={{ fontSize: '12.5px', color: '#94a3b8' }}>{subtitle}</span>
+      )}
     </div>
-    {icon}
+    <div style={{ flexShrink: 0 }}>{icon}</div>
   </div>
 );

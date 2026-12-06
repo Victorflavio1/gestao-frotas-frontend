@@ -10,9 +10,10 @@
 
 /* Sidebar Fixo */
 .layout-sidebar {
-  width: 240px;
+  width: 256px;
+  min-width: 256px;
   background-color: #1e293b;
-  padding: 20px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -21,33 +22,63 @@
   height: 100vh;
   box-sizing: border-box;
   flex-shrink: 0;
+  gap: 10px;
 }
 
-.sidebar-title {
-  font-size: 18px;
-  font-weight: bold;
-  margin-bottom: 30px;
+.sidebar-top {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  gap: 10px;
+}
+
+.sidebar-brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.sidebar-logo {
+  width: 70px;
+  height: 50px;
+  object-fit: contain;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.sidebar-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+  color: #f8fafc;
+  min-width: 0;
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding-right: 2px;
 }
 
 /* Área de Conteúdo Das Páginas */
-/* Área de Conteúdo Única */
 .layout-content {
   flex: 1;
-  padding: 30px 40px !important; /* Espaçamento interno padronizado */
+  padding: 30px 40px !important;
   overflow-y: auto;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start !important; /* Força tudo a começar no topo */
+  justify-content: flex-start !important;
   align-items: stretch;
 }
 
@@ -55,27 +86,42 @@
 .page-title {
   font-size: 24px;
   font-weight: bold;
-  margin-top: 0 !important;      /* Zera a margem superior */
-  margin-bottom: 25px !important;  /* Margem inferior fixa */
+  margin-top: 0 !important;
+  margin-bottom: 25px !important;
   color: #f8fafc;
   text-align: left;
   line-height: 1.2;
 }
 
-/* Botões da Sidebar */
+/* Botões da Sidebar com altura equilibrada */
 .nav-btn {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 15px;
+  flex: 1 1 0;
+  min-height: 36px;
+  max-height: 52px;
+  padding: 8px 13px;
   border-radius: 6px;
   border: none;
   color: #f8fafc;
   cursor: pointer;
   text-align: left;
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.25;
   transition: background-color 0.2s ease;
+  box-sizing: border-box;
+}
+
+/* Botão Sair com altura compacta e padrão */
+.logout-btn {
+  flex: 0 0 auto;
+  min-height: 38px;
+  max-height: 42px;
+  padding: 8px 13px;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 /* RESPONSIVIDADE PARA TELEMÓVEIS / DISPOSITIVOS MÓVEIS */
@@ -91,8 +137,8 @@
     padding: 15px;
   }
 
-  .sidebar-title {
-    margin-bottom: 15px;
+  .sidebar-brand {
+    margin-bottom: 10px;
   }
 
   .sidebar-nav {
@@ -102,6 +148,13 @@
     margin-bottom: 15px;
   }
 
+  .nav-btn {
+    flex: none;
+    min-height: 38px;
+    max-height: none;
+    padding: 10px 15px;
+  }
+
   .layout-content {
     padding: 20px 15px;
   }
@@ -109,5 +162,27 @@
   .page-title {
     font-size: 20px;
     margin-bottom: 15px;
+  }
+}
+
+@media (max-height: 760px) and (min-width: 769px) {
+  .layout-sidebar {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .sidebar-top {
+    gap: 8px;
+  }
+
+  .sidebar-nav {
+    gap: 4px;
+  }
+
+  .nav-btn {
+    min-height: 30px;
+    max-height: 42px;
+    padding: 6px 12px;
+    font-size: 13px;
   }
 }

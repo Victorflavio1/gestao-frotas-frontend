@@ -2,16 +2,32 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { getRelatorio } from '../services/relatorioService';
 import { getVeiculos } from '../services/veiculoService';
 import api from '../services/api';
+import { adicionarLogoCabecalhoPdf } from '../utils/pdfLogo';
 import {
   FileBarChart2,
   Search,
   FileSpreadsheet,
   FileText,
   RotateCcw,
+  Calendar,
+  Car,
+  User,
+  Filter,
+  AlertTriangle,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+
+const thStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const tdStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
 
 const TIPOS_RELATORIO = [
   { value: 'consolidado', label: 'Consolidado por Veículo' },
@@ -19,6 +35,12 @@ const TIPOS_RELATORIO = [
   { value: 'manutencoes', label: 'Manutenções e Custos' },
   { value: 'avarias', label: 'Avarias e Ocorrências' },
 ];
+
+const formatarStatus = (status) => {
+  if (!status) return '-';
+  const limpo = String(status).trim().replace(/_/g, ' ');
+  return limpo || '-';
+};
 
 const formatarMoeda = (valor) =>
   Number(valor || 0).toLocaleString('pt-BR', {
@@ -40,6 +62,68 @@ const formatarData = (valor) => {
   return Number.isNaN(dataObj.getTime())
     ? texto
     : dataObj.toLocaleDateString('pt-BR');
+};
+
+const formatarEmissaoCompleta = (data = new Date()) => {
+  const dataStr = data.toLocaleDateString('pt-BR');
+  const horaStr = data.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${dataStr} às ${horaStr}`;
+};
+
+const extrairPlacaMarcaModelo = (row, veiculosLista = []) => {
+  const placaDireta = String(row.placa || row.veiculo_placa || '')
+    .trim()
+    .toUpperCase();
+
+  const veicMatch = veiculosLista.find(
+    (v) =>
+      (row.veiculo_id && String(v.id) === String(row.veiculo_id)) ||
+      (placaDireta && String(v.placa || '').trim().toUpperCase() === placaDireta),
+  );
+
+  const placa = placaDireta || String(veicMatch?.placa || '').trim().toUpperCase() || '-';
+
+  let marca = String(
+    row.marca || row.veiculo_marca || veicMatch?.marca || '',
+  ).trim();
+  let modelo = String(
+    row.modelo || row.veiculo_modelo || veicMatch?.modelo || '',
+  ).trim();
+
+  if (marca && modelo) {
+    const marcaUpper = marca.toUpperCase();
+    const modeloUpper = modelo.toUpperCase();
+    if (modeloUpper.startsWith(`${marcaUpper} `)) {
+      const restModelo = modelo.slice(marca.length).trim();
+      if (restModelo) modelo = restModelo;
+    }
+    return { placa, marca, modelo };
+  }
+
+  const combinado = modelo || marca;
+  if (!combinado) {
+    return { placa, marca: '-', modelo: '-' };
+  }
+
+  const partes = combinado.split(/\s+/);
+  if (partes.length >= 2) {
+    return {
+      placa,
+      marca: partes[0],
+      modelo: partes.slice(1).join(' '),
+    };
+  }
+
+  return { placa, marca: combinado, modelo: '-' };
+};
+
+const formatarResumoVeiculo = (row, veiculosLista = []) => {
+  const { placa, marca, modelo } = extrairPlacaMarcaModelo(row, veiculosLista);
+  const detalhes = [marca, modelo].filter((item) => item && item !== '-').join(' / ');
+  return detalhes ? `${placa} (${detalhes})` : placa;
 };
 
 export default function Relatorios() {
@@ -104,47 +188,70 @@ export default function Relatorios() {
   };
 
   // tipoSoma: 'moeda' | 'litros' | 'inteiro'
+  // align: 'left' | 'right' | 'center'
   const colunas = useMemo(() => {
     if (tipo === 'consolidado') {
       return [
-        { header: 'Placa', accessor: (r) => r.placa || '-' },
-        { header: 'Veículo', accessor: (r) => r.modelo || '-' },
         {
-          header: 'KM Atual',
+          header: 'PLACA',
+          align: 'left',
+          destaquePlaca: true,
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).placa,
+        },
+        {
+          header: 'MARCA',
+          align: 'left',
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).marca,
+        },
+        {
+          header: 'MODELO',
+          align: 'left',
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).modelo,
+        },
+        {
+          header: 'KM ATUAL',
+          align: 'right',
           accessor: (r) => `${formatarNumero(r.km_atual, 0)} km`,
         },
         {
-          header: 'Litros',
+          header: 'LITROS',
+          align: 'right',
           tipoSoma: 'litros',
           rawValue: (r) => Number(r.litros || 0),
           accessor: (r) => `${formatarNumero(r.litros, 2)} L`,
         },
         {
-          header: 'Abastec.',
+          header: 'ABASTECIMENTOS',
+          align: 'right',
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.custo_abastecimento || 0),
           accessor: (r) => formatarMoeda(r.custo_abastecimento),
         },
         {
-          header: 'Manutenções',
+          header: 'MANUTENÇÕES',
+          align: 'right',
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.custo_manutencao || 0),
           accessor: (r) => formatarMoeda(r.custo_manutencao),
         },
         {
-          header: 'Multas',
+          header: 'MULTAS',
+          align: 'right',
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.custo_multas || 0),
           accessor: (r) => formatarMoeda(r.custo_multas),
         },
         {
-          header: 'Avarias Abertas',
+          header: 'AVARIAS ABERTAS',
+          align: 'right',
           tipoSoma: 'inteiro',
           rawValue: (r) => Number(r.avarias_abertas ?? 0),
           accessor: (r) => String(r.avarias_abertas ?? 0),
         },
         {
-          header: 'Custo Total',
+          header: 'CUSTO TOTAL',
+          align: 'right',
+          destaqueTotal: true,
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.custo_total || 0),
           accessor: (r) => formatarMoeda(r.custo_total),
@@ -154,27 +261,50 @@ export default function Relatorios() {
 
     if (tipo === 'abastecimentos') {
       return [
-        { header: 'Data', accessor: (r) => formatarData(r.data) },
         {
-          header: 'Veículo',
-          accessor: (r) =>
-            `${r.veiculo_placa || '-'} ${r.veiculo_modelo ? `(${r.veiculo_modelo})` : ''}`,
+          header: 'DATA',
+          align: 'left',
+          accessor: (r) => formatarData(r.data),
         },
-        { header: 'Responsável', accessor: (r) => r.usuario_nome || '-' },
+        {
+          header: 'PLACA',
+          align: 'left',
+          destaquePlaca: true,
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).placa,
+        },
+        {
+          header: 'MARCA',
+          align: 'left',
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).marca,
+        },
+        {
+          header: 'MODELO',
+          align: 'left',
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).modelo,
+        },
+        {
+          header: 'RESPONSÁVEL',
+          align: 'left',
+          accessor: (r) => r.usuario_nome || '-',
+        },
         {
           header: 'KM',
+          align: 'right',
           accessor: (r) =>
             r.km_atual != null ? `${formatarNumero(r.km_atual, 0)} km` : '-',
         },
         {
-          header: 'Litros',
+          header: 'LITROS',
+          align: 'right',
           tipoSoma: 'litros',
           rawValue: (r) => Number(r.litros || 0),
           accessor: (r) =>
             r.litros != null ? `${formatarNumero(r.litros, 2)} L` : '-',
         },
         {
-          header: 'Valor',
+          header: 'VALOR',
+          align: 'right',
+          destaqueTotal: true,
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.valor_total || 0),
           accessor: (r) => formatarMoeda(r.valor_total),
@@ -184,47 +314,109 @@ export default function Relatorios() {
 
     if (tipo === 'manutencoes') {
       return [
-        { header: 'Data', accessor: (r) => formatarData(r.data) },
         {
-          header: 'Veículo',
-          accessor: (r) =>
-            `${r.veiculo_placa || '-'} ${r.veiculo_modelo ? `(${r.veiculo_modelo})` : ''}`,
+          header: 'DATA',
+          align: 'left',
+          accessor: (r) => formatarData(r.data),
         },
-        { header: 'Tipo', accessor: (r) => r.tipo || '-' },
-        { header: 'Status', accessor: (r) => r.status || '-' },
+        {
+          header: 'PLACA',
+          align: 'left',
+          destaquePlaca: true,
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).placa,
+        },
+        {
+          header: 'MARCA',
+          align: 'left',
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).marca,
+        },
+        {
+          header: 'MODELO',
+          align: 'left',
+          accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).modelo,
+        },
+        {
+          header: 'TIPO',
+          align: 'left',
+          accessor: (r) => formatarStatus(r.tipo),
+        },
+        {
+          header: 'STATUS',
+          align: 'center',
+          accessor: (r) => formatarStatus(r.status),
+        },
         {
           header: 'KM',
+          align: 'right',
           accessor: (r) =>
             r.km_atual != null ? `${formatarNumero(r.km_atual, 0)} km` : '-',
         },
         {
-          header: 'Valor',
+          header: 'VALOR',
+          align: 'right',
+          destaqueTotal: true,
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.valor || 0),
           accessor: (r) => formatarMoeda(r.valor),
         },
-        { header: 'Descrição', accessor: (r) => r.descricao || '-' },
+        {
+          header: 'DESCRIÇÃO',
+          align: 'left',
+          accessor: (r) => r.descricao || '-',
+        },
       ];
     }
 
     return [
-      { header: 'Data', accessor: (r) => formatarData(r.data) },
       {
-        header: 'Veículo',
-        accessor: (r) =>
-          `${r.veiculo_placa || '-'} ${r.veiculo_modelo ? `(${r.veiculo_modelo})` : ''}`,
+        header: 'DATA',
+        align: 'left',
+        accessor: (r) => formatarData(r.data),
       },
-      { header: 'Responsável', accessor: (r) => r.usuario_nome || '-' },
+      {
+        header: 'PLACA',
+        align: 'left',
+        destaquePlaca: true,
+        accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).placa,
+      },
+      {
+        header: 'MARCA',
+        align: 'left',
+        accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).marca,
+      },
+      {
+        header: 'MODELO',
+        align: 'left',
+        accessor: (r) => extrairPlacaMarcaModelo(r, veiculos).modelo,
+      },
+      {
+        header: 'RESPONSÁVEL',
+        align: 'left',
+        accessor: (r) => r.usuario_nome || '-',
+      },
       {
         header: 'KM',
+        align: 'right',
         accessor: (r) =>
           r.km_atual != null ? `${formatarNumero(r.km_atual, 0)} km` : '-',
       },
-      { header: 'Severidade', accessor: (r) => r.severidade || '-' },
-      { header: 'Status', accessor: (r) => r.status || '-' },
-      { header: 'Descrição', accessor: (r) => r.descricao || '-' },
+      {
+        header: 'SEVERIDADE',
+        align: 'center',
+        accessor: (r) => formatarStatus(r.severidade),
+      },
+      {
+        header: 'STATUS',
+        align: 'center',
+        accessor: (r) => formatarStatus(r.status),
+      },
+      {
+        header: 'DESCRIÇÃO',
+        align: 'left',
+        accessor: (r) => r.descricao || '-',
+      },
     ];
-  }, [tipo]);
+  }, [tipo, veiculos]);
 
   const totaisPorColuna = useMemo(() => {
     const totais = {};
@@ -252,32 +444,14 @@ export default function Relatorios() {
     return '';
   };
 
-  const resumo = useMemo(() => {
-    const totalRegistros = dados.length;
-    let totalFinanceiro = 0;
-
-    if (tipo === 'consolidado') {
-      totalFinanceiro = dados.reduce(
-        (acc, r) => acc + Number(r.custo_total || 0),
-        0,
-      );
-    } else if (tipo === 'abastecimentos') {
-      totalFinanceiro = dados.reduce(
-        (acc, r) => acc + Number(r.valor_total || 0),
-        0,
-      );
-    } else if (tipo === 'manutencoes') {
-      totalFinanceiro = dados.reduce((acc, r) => acc + Number(r.valor || 0), 0);
-    }
-
-    return { totalRegistros, totalFinanceiro };
-  }, [dados, tipo]);
-
   const tituloRelatorio =
     TIPOS_RELATORIO.find((item) => item.value === tipo)?.label || 'Relatório';
 
-  const montarSubtituloFiltros = () => {
-    const partes = [`Emitido em: ${new Date().toLocaleString('pt-BR')}`];
+  const montarSubtituloFiltros = (incluirEmissao = true) => {
+    const partes = [];
+    if (incluirEmissao) {
+      partes.push(`Emitido em: ${new Date().toLocaleString('pt-BR')}`);
+    }
     if (dataInicio || dataFim) {
       partes.push(
         `Período: ${dataInicio ? formatarData(dataInicio) : 'Início'} até ${
@@ -287,7 +461,9 @@ export default function Relatorios() {
     }
     if (veiculoId) {
       const v = veiculos.find((item) => String(item.id) === String(veiculoId));
-      partes.push(`Veículo: ${v ? `${v.placa} - ${v.modelo}` : veiculoId}`);
+      partes.push(
+        `Veículo: ${v ? formatarResumoVeiculo(v, veiculos) : veiculoId}`,
+      );
     }
     if (usuarioId && (tipo === 'abastecimentos' || tipo === 'avarias')) {
       const u = usuarios.find((item) => String(item.id) === String(usuarioId));
@@ -297,20 +473,19 @@ export default function Relatorios() {
       statusFiltro !== 'TODOS' &&
       (tipo === 'manutencoes' || tipo === 'avarias')
     ) {
-      partes.push(`Status: ${statusFiltro}`);
+      partes.push(`Status: ${formatarStatus(statusFiltro)}`);
     }
     if (severidadeFiltro !== 'TODAS' && tipo === 'avarias') {
-      partes.push(`Severidade: ${severidadeFiltro}`);
+      partes.push(`Severidade: ${formatarStatus(severidadeFiltro)}`);
     }
-    partes.push(`Registros: ${dados.length}`);
     return partes.join(' | ');
   };
 
   const exportarExcel = () => {
     if (!dados.length) return;
 
-    const tituloCompleto = `Relatório: ${tituloRelatorio}`;
-    const subtitulo = montarSubtituloFiltros();
+    const tituloCompleto = `Sistema Gestão de Frotas - Relatório: ${tituloRelatorio}`;
+    const subtitulo = montarSubtituloFiltros(true);
     const headers = colunas.map((c) => c.header);
 
     const linhasDados = dados.map((row) =>
@@ -353,13 +528,46 @@ export default function Relatorios() {
     XLSX.writeFile(wb, `relatorio_${tipo}.xlsx`);
   };
 
-  const exportarPDF = () => {
+  const exportarPDF = async () => {
+    if (!dados.length) return;
+
     try {
       const doc = new jsPDF({ orientation: 'landscape' });
-      doc.setFontSize(15);
-      doc.text(`Relatório: ${tituloRelatorio}`, 14, 18);
-      doc.setFontSize(9);
-      doc.text(montarSubtituloFiltros(), 14, 24);
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const emitidoEm = formatarEmissaoCompleta(new Date());
+
+      const { textX, logoBottomY } = await adicionarLogoCabecalhoPdf(doc, {
+        src: '/logo-frota.png',
+        x: 14,
+        y: 8,
+        maxHeight: 26,
+        maxWidth: 38,
+        gap: 7,
+      });
+
+      const headerStartX = textX > 14 ? textX : 14;
+      const subtituloFiltros = montarSubtituloFiltros(false);
+
+      // Tons de cinza no cabeçalho, tabela e rodapé
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(17);
+      doc.setTextColor(31, 41, 55);
+      doc.text('Sistema Gestão de Frotas', headerStartX, 15.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      doc.setTextColor(75, 85, 99);
+      doc.text(`Relatório: ${tituloRelatorio}`, headerStartX, 22.5);
+
+      let textoY = 28.5;
+      if (subtituloFiltros) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(107, 114, 128);
+        doc.text(subtituloFiltros, headerStartX, 28.5);
+        textoY = 34.5;
+      }
 
       const body = dados.map((row) => colunas.map((c) => c.accessor(row)));
 
@@ -371,20 +579,89 @@ export default function Relatorios() {
         );
       }
 
+      const startY = Math.max(textoY, logoBottomY + 5);
+      const totalRowIndex = temAlgumaSoma ? body.length - 1 : -1;
+
       autoTable(doc, {
         head: [colunas.map((c) => c.header)],
         body,
-        startY: 29,
+        startY,
+        margin: { left: 14, right: 14, bottom: 20 },
         theme: 'grid',
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [37, 99, 235] },
+        styles: {
+          fontSize: 8,
+          cellPadding: { top: 3.5, right: 4, bottom: 3.5, left: 4 },
+          textColor: [31, 41, 55],
+          lineColor: [209, 213, 219],
+          lineWidth: 0.2,
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: [55, 65, 81],
+          textColor: [249, 250, 251],
+          fontStyle: 'bold',
+          halign: 'left',
+        },
+        alternateRowStyles: {
+          fillColor: [249, 250, 251],
+        },
         didParseCell: (data) => {
-          if (temAlgumaSoma && data.row.index === body.length - 1) {
-            data.cell.styles.fontStyle = 'bold';
-            data.cell.styles.fillColor = [226, 232, 240];
+          const col = colunas[data.column.index];
+          if (!col) return;
+
+          if (data.section === 'head') {
+            data.cell.styles.halign = col.align || 'left';
+            data.cell.styles.cellPadding = {
+              top: 4,
+              right: 4,
+              bottom: 4,
+              left: 4,
+            };
+            return;
+          }
+
+          if (data.section === 'body') {
+            data.cell.styles.halign = col.align || 'left';
+            const isTotalRow = temAlgumaSoma && data.row.index === totalRowIndex;
+
+            if (isTotalRow) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.fillColor = [229, 231, 235];
+              data.cell.styles.textColor = [17, 24, 39];
+            } else if (col.destaquePlaca) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.textColor = [55, 65, 81];
+            } else if (col.destaqueTotal) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.textColor = [17, 24, 39];
+            }
           }
         },
       });
+
+      const totalPaginas = doc.getNumberOfPages();
+      for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
+        doc.setPage(pagina);
+        const footerY = pageHeight - 10;
+
+        doc.setDrawColor(209, 213, 219);
+        doc.setLineWidth(0.3);
+        doc.line(14, footerY - 4, pageWidth - 14, footerY - 4);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(55, 65, 81);
+        doc.text('Sistema Gestão de Frotas', 14, footerY);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(107, 114, 128);
+        doc.text(
+          `Página ${pagina} de ${totalPaginas}  |  Emitido em ${emitidoEm}`,
+          pageWidth - 14,
+          footerY,
+          { align: 'right' },
+        );
+      }
 
       doc.save(`relatorio_${tipo}.pdf`);
     } catch (err) {
@@ -395,7 +672,67 @@ export default function Relatorios() {
 
   return (
     <>
-      <div className="page-header">
+      <style>{`
+        .header-actions-container {
+          display: flex;
+          gap: 10px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+
+        .filter-card {
+          background-color: #1e293b;
+          border-radius: 8px;
+          padding: 16px;
+          margin-bottom: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+          gap: 12px;
+        }
+
+        .filter-card--ocorrencias {
+          grid-template-columns: repeat(7, minmax(0, 1fr));
+          gap: 8px;
+          padding: 14px;
+        }
+
+        .filter-card--ocorrencias .form-label {
+          font-size: 0.74rem !important;
+          white-space: nowrap;
+        }
+
+        .filter-card--ocorrencias .input-control {
+          padding-left: 8px;
+          padding-right: 8px;
+          font-size: 0.82rem;
+          min-width: 0;
+        }
+
+        @media (max-width: 1280px) {
+          .filter-card--ocorrencias {
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            padding: 16px;
+          }
+        }
+
+        input[type="date"] {
+          color-scheme: dark;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(1) brightness(1.1);
+          opacity: 0.9;
+          cursor: pointer;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator:hover {
+          opacity: 1;
+        }
+      `}</style>
+
+      <div className="page-header" style={{ marginBottom: '16px' }}>
         <h1
           className="page-title"
           style={{
@@ -408,171 +745,278 @@ export default function Relatorios() {
           <FileBarChart2 size={24} /> Relatórios Gerenciais
         </h1>
 
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <div className="header-actions-container">
           <button
             type="button"
-            className="btn-secondary btn-export-excel"
+            className="btn-secondary"
             onClick={exportarExcel}
             disabled={dados.length === 0}
+            title="Exportar Relatório para Excel"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#166534',
+              color: '#fff',
+            }}
           >
             <FileSpreadsheet size={18} /> Excel
           </button>
           <button
             type="button"
-            className="btn-secondary btn-export-pdf"
+            className="btn-secondary"
             onClick={exportarPDF}
             disabled={dados.length === 0}
+            title="Exportar Relatório para PDF"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#991b1b',
+              color: '#fff',
+            }}
           >
             <FileText size={18} /> PDF
           </button>
         </div>
       </div>
 
-      {/* FILTROS */}
+      {/* FILTROS NO PADRÃO DO SISTEMA */}
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
+        className={`filter-card ${tipo === 'avarias' ? 'filter-card--ocorrencias' : ''}`}
       >
-        <select
-          className="input-control"
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value)}
-        >
-          {TIPOS_RELATORIO.map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-
-        <input
-          type="date"
-          className="input-control"
-          value={dataInicio}
-          onChange={(e) => setDataInicio(e.target.value)}
-          title="Data inicial"
-        />
-
-        <input
-          type="date"
-          className="input-control"
-          value={dataFim}
-          onChange={(e) => setDataFim(e.target.value)}
-          title="Data final"
-        />
-
-        <select
-          className="input-control"
-          value={veiculoId}
-          onChange={(e) => setVeiculoId(e.target.value)}
-        >
-          <option value="">Todos os Veículos</option>
-          {veiculos.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.placa} - {v.modelo}
-            </option>
-          ))}
-        </select>
-
-        {(tipo === 'abastecimentos' || tipo === 'avarias') && (
-          <select
-            className="input-control"
-            value={usuarioId}
-            onChange={(e) => setUsuarioId(e.target.value)}
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-tipo-relatorio"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
           >
-            <option value="">Todos os Responsáveis</option>
-            {usuarios.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nome}
+            <FileBarChart2 size={14} /> Tipo de Relatório
+          </label>
+          <select
+            id="filtro-tipo-relatorio"
+            className="input-control"
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value)}
+          >
+            {TIPOS_RELATORIO.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-rel-data-inicio"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Calendar size={14} /> Data Inicial
+          </label>
+          <input
+            id="filtro-rel-data-inicio"
+            type="date"
+            className="input-control"
+            value={dataInicio}
+            max={dataFim || undefined}
+            onChange={(e) => setDataInicio(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-rel-data-fim"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Calendar size={14} /> Data Final
+          </label>
+          <input
+            id="filtro-rel-data-fim"
+            type="date"
+            className="input-control"
+            value={dataFim}
+            min={dataInicio || undefined}
+            onChange={(e) => setDataFim(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-rel-veiculo"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Car size={14} /> Veículo
+          </label>
+          <select
+            id="filtro-rel-veiculo"
+            className="input-control"
+            value={veiculoId}
+            onChange={(e) => setVeiculoId(e.target.value)}
+          >
+            <option value="">Todos os Veículos</option>
+            {veiculos.map((v) => (
+              <option key={v.id} value={v.id}>
+                {formatarResumoVeiculo(v, veiculos)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {(tipo === 'abastecimentos' || tipo === 'avarias') && (
+          <div className="form-group" style={{ margin: 0 }}>
+            <label
+              htmlFor="filtro-rel-responsavel"
+              className="form-label"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '0.8rem',
+                color: '#ffffff',
+              }}
+            >
+              <User size={14} /> Responsável
+            </label>
+            <select
+              id="filtro-rel-responsavel"
+              className="input-control"
+              value={usuarioId}
+              onChange={(e) => setUsuarioId(e.target.value)}
+            >
+              <option value="">Todos os Responsáveis</option>
+              {usuarios.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nome}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
 
         {(tipo === 'manutencoes' || tipo === 'avarias') && (
-          <select
-            className="input-control"
-            value={statusFiltro}
-            onChange={(e) => setStatusFiltro(e.target.value)}
-          >
-            <option value="TODOS">Todos os Status</option>
-            {tipo === 'avarias' ? (
-              <>
-                <option value="ABERTA">Aberta</option>
-                <option value="EM_REPARO">Em Reparo</option>
-                <option value="RESOLVIDA">Resolvida</option>
-              </>
-            ) : (
-              <>
-                <option value="PENDENTE">Pendente</option>
-                <option value="EM_ANDAMENTO">Em Andamento</option>
-                <option value="CONCLUIDA">Concluída</option>
-              </>
-            )}
-          </select>
+          <div className="form-group" style={{ margin: 0 }}>
+            <label
+              htmlFor="filtro-rel-status"
+              className="form-label"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '0.8rem',
+                color: '#ffffff',
+              }}
+            >
+              <Filter size={14} /> Status
+            </label>
+            <select
+              id="filtro-rel-status"
+              className="input-control"
+              value={statusFiltro}
+              onChange={(e) => setStatusFiltro(e.target.value)}
+            >
+              <option value="TODOS">Todos os Status</option>
+              {tipo === 'avarias' ? (
+                <>
+                  <option value="ABERTA">Aberta</option>
+                  <option value="EM_REPARO">Em Reparo</option>
+                  <option value="RESOLVIDA">Resolvida</option>
+                </>
+              ) : (
+                <>
+                  <option value="PENDENTE">Pendente</option>
+                  <option value="EM_ANDAMENTO">Em Andamento</option>
+                  <option value="CONCLUIDA">Concluída</option>
+                </>
+              )}
+            </select>
+          </div>
         )}
 
         {tipo === 'avarias' && (
-          <select
-            className="input-control"
-            value={severidadeFiltro}
-            onChange={(e) => setSeveridadeFiltro(e.target.value)}
-          >
-            <option value="TODAS">Todas Severidades</option>
-            <option value="BAIXA">Baixa</option>
-            <option value="MEDIA">Média</option>
-            <option value="ALTA">Alta</option>
-            <option value="CRITICA">Crítica</option>
-          </select>
+          <div className="form-group" style={{ margin: 0 }}>
+            <label
+              htmlFor="filtro-rel-severidade"
+              className="form-label"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '0.8rem',
+                color: '#ffffff',
+              }}
+            >
+              <AlertTriangle size={14} /> Severidade
+            </label>
+            <select
+              id="filtro-rel-severidade"
+              className="input-control"
+              value={severidadeFiltro}
+              onChange={(e) => setSeveridadeFiltro(e.target.value)}
+            >
+              <option value="TODAS">Todas Severidades</option>
+              <option value="BAIXA">Baixa</option>
+              <option value="MEDIA">Média</option>
+              <option value="ALTA">Alta</option>
+              <option value="CRITICA">Crítica</option>
+            </select>
+          </div>
         )}
       </div>
 
+      {/* AÇÕES DO RELATÓRIO */}
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
           alignItems: 'center',
-          gap: '12px',
+          gap: '8px',
           marginBottom: '16px',
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-          <span className="status-badge" style={{ backgroundColor: '#1e293b' }}>
-            Registros: <strong>{resumo.totalRegistros}</strong>
-          </span>
-          {tipo !== 'avarias' && (
-            <span
-              className="status-badge"
-              style={{ backgroundColor: '#1e293b' }}
-            >
-              Total Acumulado:{' '}
-              <strong>{formatarMoeda(resumo.totalFinanceiro)}</strong>
-            </span>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={limparFiltros}
-          >
-            <RotateCcw size={16} /> Limpar
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => buscarRelatorio(tipo)}
-            disabled={carregando}
-          >
-            <Search size={16} /> {carregando ? 'Gerando...' : 'Gerar Relatório'}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={limparFiltros}
+        >
+          <RotateCcw size={16} /> Limpar
+        </button>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => buscarRelatorio(tipo)}
+          disabled={carregando}
+        >
+          <Search size={16} /> {carregando ? 'Gerando...' : 'Gerar Relatório'}
+        </button>
       </div>
 
       {/* TABELA */}
@@ -581,7 +1025,12 @@ export default function Relatorios() {
           <thead>
             <tr>
               {colunas.map((col) => (
-                <th key={col.header}>{col.header}</th>
+                <th
+                  key={col.header}
+                  style={{ ...thStyle, textAlign: col.align || 'left' }}
+                >
+                  {col.header}
+                </th>
               ))}
             </tr>
           </thead>
@@ -590,7 +1039,23 @@ export default function Relatorios() {
               dados.map((row, idx) => (
                 <tr key={row.id ?? idx}>
                   {colunas.map((col) => (
-                    <td key={col.header} data-label={col.header}>
+                    <td
+                      key={col.header}
+                      data-label={col.header}
+                      style={{
+                        ...tdStyle,
+                        textAlign: col.align || 'left',
+                        whiteSpace: col.align === 'right' ? 'nowrap' : undefined,
+                        fontVariantNumeric:
+                          col.align === 'right' ? 'tabular-nums' : undefined,
+                        fontWeight: col.destaquePlaca
+                          ? 700
+                          : col.destaqueTotal
+                            ? 700
+                            : undefined,
+                        color: col.destaquePlaca ? '#d1d5db' : undefined,
+                      }}
+                    >
                       {col.accessor(row)}
                     </td>
                   ))}
@@ -600,7 +1065,7 @@ export default function Relatorios() {
               <tr>
                 <td
                   colSpan={colunas.length}
-                  style={{ textAlign: 'center', padding: '24px' }}
+                  style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
                 >
                   {carregando
                     ? 'Carregando dados do relatório...'
@@ -609,11 +1074,34 @@ export default function Relatorios() {
               </tr>
             )}
           </tbody>
+
           {dados.length > 0 && temAlgumaSoma && (
             <tfoot>
-              <tr style={{ fontWeight: 'bold', backgroundColor: '#1e293b' }}>
+              <tr
+                className="total-row"
+                style={{
+                  fontWeight: 800,
+                  backgroundColor: '#374151',
+                  borderTop: '2px solid rgba(209, 213, 219, 0.45)',
+                }}
+              >
                 {colunas.map((col, idx) => (
-                  <td key={col.header} data-label={col.header}>
+                  <td
+                    key={col.header}
+                    data-label={col.header}
+                    style={{
+                      ...tdStyle,
+                      paddingTop: '14px',
+                      paddingBottom: '14px',
+                      textAlign: col.align || 'left',
+                      whiteSpace: col.align === 'right' ? 'nowrap' : undefined,
+                      fontVariantNumeric:
+                        col.align === 'right' ? 'tabular-nums' : undefined,
+                      color: '#f9fafb',
+                      fontSize: '0.92rem',
+                      letterSpacing: idx === 0 ? '0.04em' : undefined,
+                    }}
+                  >
                     {idx === 0
                       ? 'TOTAL'
                       : col.tipoSoma

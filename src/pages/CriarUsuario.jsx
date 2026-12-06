@@ -1,6 +1,32 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../services/api';
-import { Plus, Pencil, Trash2, Search, X, UserPlus } from 'lucide-react';
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  X,
+  UserPlus,
+  Shield,
+  RotateCcw,
+} from 'lucide-react';
+
+const thStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const tdStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const fieldLabelStyle = {
+  display: 'block',
+  marginBottom: '4px',
+  fontSize: '0.82rem',
+  color: '#cbd5e1',
+};
 
 const formatarDataInput = (valor) => {
   if (!valor) return '';
@@ -43,6 +69,19 @@ export default function CriarUsuario() {
   const [ehMotorista, setEhMotorista] = useState(false);
   const [cnh, setCnh] = useState('');
   const [categoriaCnh, setCategoriaCnh] = useState('');
+
+  const CATEGORIAS_CNH = [
+    'ACC',
+    'A',
+    'B',
+    'C',
+    'D',
+    'E',
+    'AB',
+    'AC',
+    'AD',
+    'AE',
+  ];
   const [vencimentoCnh, setVencimentoCnh] = useState('');
 
   const [mensagem, setMensagem] = useState('');
@@ -56,7 +95,7 @@ export default function CriarUsuario() {
         Array.isArray(res.data) ? res.data : res.data?.usuarios || [],
       );
     } catch (err) {
-      console.warn('Listagem de usuários indisponível:', err.message);
+      console.warn('Listagem de utilizadores indisponível:', err.message);
     }
   };
 
@@ -130,10 +169,10 @@ export default function CriarUsuario() {
     try {
       if (editingId) {
         const res = await api.put(`/api/usuarios/${editingId}`, payload);
-        setMensagem(res.data?.mensagem || 'Usuário atualizado com sucesso!');
+        setMensagem(res.data?.mensagem || 'Utilizador atualizado com sucesso!');
       } else {
         const res = await api.post('/api/usuarios', payload);
-        setMensagem(res.data?.mensagem || 'Usuário criado com sucesso!');
+        setMensagem(res.data?.mensagem || 'Utilizador criado com sucesso!');
       }
       setShowModal(false);
       limparFormulario();
@@ -142,7 +181,9 @@ export default function CriarUsuario() {
       setErro(
         err.response?.data?.mensagem ||
           err.response?.data?.erro ||
-          (editingId ? 'Erro ao atualizar usuário.' : 'Erro ao criar usuário.'),
+          (editingId
+            ? 'Erro ao atualizar utilizador.'
+            : 'Erro ao criar utilizador.'),
       );
     } finally {
       setSalvando(false);
@@ -153,27 +194,29 @@ export default function CriarUsuario() {
     if (!podeGerirUsuarios) return;
 
     if (usuarioLogado?.id && String(u.id) === String(usuarioLogado.id)) {
-      alert('Não é possível excluir o próprio usuário atualmente autenticado.');
+      alert(
+        'Não é possível excluir o próprio utilizador atualmente autenticado.',
+      );
       return;
     }
 
     if (!isAdmin && (u.nivel_acesso || '').toUpperCase().trim() === 'ADMIN') {
-      alert('Apenas um ADMIN pode excluir um usuário ADMIN.');
+      alert('Apenas um ADMIN pode excluir um utilizador ADMIN.');
       return;
     }
 
-    if (confirm(`Deseja realmente excluir o usuário "${u.nome}"?`)) {
+    if (confirm(`Deseja realmente excluir o utilizador "${u.nome}"?`)) {
       setMensagem('');
       setErro('');
       try {
         const res = await api.delete(`/api/usuarios/${u.id}`);
-        setMensagem(res.data?.mensagem || 'Usuário excluído com sucesso!');
+        setMensagem(res.data?.mensagem || 'Utilizador excluído com sucesso!');
         carregarUsuarios();
       } catch (err) {
         const msgErro =
           err.response?.data?.mensagem ||
           err.response?.data?.erro ||
-          'Erro ao excluir usuário.';
+          'Erro ao excluir utilizador.';
         setErro(msgErro);
         alert(msgErro);
       }
@@ -181,9 +224,10 @@ export default function CriarUsuario() {
   };
 
   const usuariosFiltrados = useMemo(() => {
-    const termo = busca.toLowerCase();
+    const termo = busca.toLowerCase().trim();
     return usuarios.filter((u) => {
       const combinaTexto =
+        !termo ||
         (u.nome && u.nome.toLowerCase().includes(termo)) ||
         (u.email && u.email.toLowerCase().includes(termo)) ||
         (u.nivel_acesso && u.nivel_acesso.toLowerCase().includes(termo));
@@ -200,17 +244,71 @@ export default function CriarUsuario() {
     });
   }, [usuarios, busca, filtroPerfil]);
 
+  const temFiltroAtivo = Boolean(busca.trim() || filtroPerfil !== 'TODOS');
+
+  const limparFiltros = () => {
+    setBusca('');
+    setFiltroPerfil('TODOS');
+  };
+
   return (
     <>
-      <div className="page-header">
-        <h1 className="page-title" style={{ margin: 0 }}>
-          Gestão de Usuários
+      <style>{`
+        .header-actions-container {
+          display: flex;
+          gap: 10px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+
+        .filter-card {
+          background-color: #1e293b;
+          border-radius: 8px;
+          padding: 16px;
+          margin-bottom: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 12px;
+        }
+
+        input[type="date"] {
+          color-scheme: dark;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(1) brightness(1.1);
+          opacity: 0.9;
+          cursor: pointer;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator:hover {
+          opacity: 1;
+        }
+      `}</style>
+
+      <div className="page-header" style={{ marginBottom: '16px' }}>
+        <h1
+          className="page-title"
+          style={{
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <UserPlus size={24} />
+          Gestão de Utilizadores
         </h1>
 
         {podeGerirUsuarios && (
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button className="btn-primary" onClick={handleOpenModalNovo}>
-              <Plus size={18} /> Novo Usuário
+          <div className="header-actions-container">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleOpenModalNovo}
+            >
+              <Plus size={18} /> Novo Utilizador
             </button>
           </div>
         )}
@@ -246,60 +344,102 @@ export default function CriarUsuario() {
         </div>
       )}
 
-      {/* BARRA DE FILTROS */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '12px',
-          marginBottom: '16px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
-          <Search
-            size={18}
+      {/* BARRA DE FILTROS NO PADRÃO DO SISTEMA */}
+      <div className="filter-card">
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-busca-usuario"
+            className="form-label"
             style={{
-              position: 'absolute',
-              left: '12px',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: '#94a3b8',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
             }}
-          />
+          >
+            <Search size={14} /> Pesquisa
+          </label>
           <input
+            id="filtro-busca-usuario"
             className="input-control"
-            style={{ paddingLeft: '38px' }}
             placeholder="Buscar por nome, e-mail ou função..."
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
 
-        <select
-          className="input-control"
-          style={{ width: 'auto', minWidth: '180px' }}
-          value={filtroPerfil}
-          onChange={(e) => setFiltroPerfil(e.target.value)}
-        >
-          <option value="TODOS">Todos os Perfis</option>
-          <option value="ADMIN">ADMIN</option>
-          <option value="GESTOR">GESTOR</option>
-          <option value="MOTORISTA">MOTORISTA</option>
-          <option value="MOTORISTA_SIM">Atua como Motorista</option>
-        </select>
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-perfil-usuario"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Shield size={14} /> Perfil
+          </label>
+          <select
+            id="filtro-perfil-usuario"
+            className="input-control"
+            value={filtroPerfil}
+            onChange={(e) => setFiltroPerfil(e.target.value)}
+          >
+            <option value="TODOS">Todos os Perfis</option>
+            <option value="ADMIN">ADMIN</option>
+            <option value="GESTOR">GESTOR</option>
+            <option value="MOTORISTA">MOTORISTA</option>
+            <option value="MOTORISTA_SIM">Atua como Motorista</option>
+          </select>
+        </div>
       </div>
+
+      {temFiltroAtivo && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginBottom: '12px',
+          }}
+        >
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={limparFiltros}
+            style={{ padding: '6px 12px' }}
+          >
+            <RotateCcw size={15} /> Limpar Filtros
+          </button>
+        </div>
+      )}
 
       {/* TABELA DE LISTAGEM */}
       <div className="table-container">
         <table className="custom-table">
           <thead>
             <tr>
-              <th>Nome</th>
-              <th>E-mail</th>
-              <th>Nível de Acesso</th>
-              <th>Motorista</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>NOME</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>E-MAIL</th>
+              <th style={{ ...thStyle, textAlign: 'center' }}>
+                NÍVEL DE ACESSO
+              </th>
+              <th style={{ ...thStyle, textAlign: 'center' }}>
+                MOTORISTA / CNH
+              </th>
               {podeGerirUsuarios && (
-                <th style={{ textAlign: 'center' }}>Ações</th>
+                <th
+                  style={{
+                    ...thStyle,
+                    textAlign: 'center',
+                    width: '120px',
+                  }}
+                >
+                  AÇÕES
+                </th>
               )}
             </tr>
           </thead>
@@ -316,38 +456,125 @@ export default function CriarUsuario() {
                   !ehProprioUsuario &&
                   (isAdmin || !alvoEhAdmin);
 
+                const nivel = (u.nivel_acesso || '').toUpperCase().trim();
+                const badgeNivelStyle =
+                  nivel === 'ADMIN'
+                    ? {
+                        backgroundColor: 'rgba(59, 130, 246, 0.16)',
+                        color: '#60a5fa',
+                        border: '1px solid rgba(59, 130, 246, 0.35)',
+                      }
+                    : nivel === 'GESTOR'
+                      ? {
+                          backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                          color: '#fbbf24',
+                          border: '1px solid rgba(245, 158, 11, 0.35)',
+                        }
+                      : {
+                          backgroundColor: 'rgba(148, 163, 184, 0.14)',
+                          color: '#cbd5e1',
+                          border: '1px solid rgba(148, 163, 184, 0.25)',
+                        };
+
                 return (
                   <tr key={u.id}>
                     <td
                       data-label="Nome"
-                      style={{ fontWeight: 'bold', color: '#60a5fa' }}
+                      style={{
+                        ...tdStyle,
+                        fontWeight: 700,
+                        color: '#60a5fa',
+                        whiteSpace: 'nowrap',
+                      }}
                     >
                       {u.nome}
                     </td>
-                    <td data-label="E-mail">{u.email}</td>
+
+                    <td data-label="E-mail" style={tdStyle}>
+                      {u.email}
+                    </td>
+
                     <td
                       data-label="Nível de Acesso"
-                      style={{ fontWeight: 600 }}
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap',
+                      }}
                     >
-                      {u.nivel_acesso}
+                      <span
+                        className="status-badge"
+                        style={{
+                          ...badgeNivelStyle,
+                          display: 'inline-block',
+                          minWidth: '92px',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {nivel || '-'}
+                      </span>
                     </td>
-                    <td data-label="Motorista">
+
+                    <td
+                      data-label="Motorista / CNH"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {u.eh_motorista ? (
-                        <span className="status-badge status-disponivel">
-                          SIM
-                        </span>
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            flexWrap: 'wrap',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <span className="status-badge status-disponivel">
+                            SIM
+                          </span>
+                          {u.categoria_cnh && (
+                            <span
+                              style={{
+                                fontSize: '0.82rem',
+                                fontWeight: 600,
+                                color: '#e2e8f0',
+                                backgroundColor: 'rgba(30, 41, 59, 0.85)',
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                border: '1px solid rgba(148, 163, 184, 0.25)',
+                              }}
+                            >
+                              Cat. {String(u.categoria_cnh).toUpperCase()}
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span style={{ color: '#94a3b8' }}>Não</span>
                       )}
                     </td>
+
                     {podeGerirUsuarios && (
-                      <td data-label="Ações" style={{ textAlign: 'center' }}>
-                        <div style={{ display: 'inline-flex', gap: '8px' }}>
+                      <td
+                        data-label="Ações"
+                        style={{ ...tdStyle, textAlign: 'center' }}
+                      >
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '12px',
+                          }}
+                        >
                           <button
                             type="button"
                             onClick={() => handleAbrirEdicao(u)}
                             className="btn-icon-primary"
-                            title="Editar Usuário"
+                            title="Editar Utilizador"
                           >
                             <Pencil size={18} />
                           </button>
@@ -356,7 +583,7 @@ export default function CriarUsuario() {
                               type="button"
                               onClick={() => handleDelete(u)}
                               className="btn-icon-danger"
-                              title="Excluir Usuário"
+                              title="Excluir Utilizador"
                             >
                               <Trash2 size={18} />
                             </button>
@@ -371,9 +598,9 @@ export default function CriarUsuario() {
               <tr>
                 <td
                   colSpan={podeGerirUsuarios ? '5' : '4'}
-                  style={{ textAlign: 'center', padding: '24px' }}
+                  style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
                 >
-                  Nenhum usuário encontrado.
+                  Nenhum utilizador encontrado para os filtros selecionados.
                 </td>
               </tr>
             )}
@@ -393,8 +620,8 @@ export default function CriarUsuario() {
               <h2>
                 <UserPlus size={20} style={{ marginRight: '8px' }} />
                 {editingId
-                  ? `Editar Usuário #${editingId}`
-                  : 'Cadastrar Novo Usuário'}
+                  ? `Editar Utilizador #${editingId}`
+                  : 'Cadastrar Novo Utilizador'}
               </h2>
               <button
                 type="button"
@@ -436,14 +663,7 @@ export default function CriarUsuario() {
                 }}
               >
                 <div className="form-group">
-                  <label
-                    className="form-label"
-                    style={{
-                      display: 'block',
-                      marginBottom: '4px',
-                      color: '#cbd5e1',
-                    }}
-                  >
+                  <label className="form-label" style={fieldLabelStyle}>
                     Nome completo *
                   </label>
                   <input
@@ -457,14 +677,7 @@ export default function CriarUsuario() {
                 </div>
 
                 <div className="form-group">
-                  <label
-                    className="form-label"
-                    style={{
-                      display: 'block',
-                      marginBottom: '4px',
-                      color: '#cbd5e1',
-                    }}
-                  >
+                  <label className="form-label" style={fieldLabelStyle}>
                     E-mail *
                   </label>
                   <input
@@ -473,7 +686,7 @@ export default function CriarUsuario() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    placeholder="usuario@empresa.com"
+                    placeholder="utilizador@empresa.com"
                   />
                 </div>
               </div>
@@ -486,14 +699,7 @@ export default function CriarUsuario() {
                 }}
               >
                 <div className="form-group">
-                  <label
-                    className="form-label"
-                    style={{
-                      display: 'block',
-                      marginBottom: '4px',
-                      color: '#cbd5e1',
-                    }}
-                  >
+                  <label className="form-label" style={fieldLabelStyle}>
                     {editingId ? 'Nova Senha (opcional)' : 'Senha *'}
                   </label>
                   <input
@@ -512,14 +718,7 @@ export default function CriarUsuario() {
                 </div>
 
                 <div className="form-group">
-                  <label
-                    className="form-label"
-                    style={{
-                      display: 'block',
-                      marginBottom: '4px',
-                      color: '#cbd5e1',
-                    }}
-                  >
+                  <label className="form-label" style={fieldLabelStyle}>
                     Função / Nível de Acesso *
                   </label>
                   <select
@@ -535,14 +734,7 @@ export default function CriarUsuario() {
               </div>
 
               <div className="form-group">
-                <label
-                  className="form-label"
-                  style={{
-                    display: 'block',
-                    marginBottom: '4px',
-                    color: '#cbd5e1',
-                  }}
-                >
+                <label className="form-label" style={fieldLabelStyle}>
                   CPF (confirmação para recuperação de senha)
                 </label>
                 <input
@@ -569,7 +761,7 @@ export default function CriarUsuario() {
                   checked={ehMotorista}
                   onChange={(e) => setEhMotorista(e.target.checked)}
                 />
-                Usuário atua como motorista (aparecerá na listagem de
+                Utilizador atua como motorista (aparecerá na listagem de
                 motoristas)
               </label>
 
@@ -586,14 +778,7 @@ export default function CriarUsuario() {
                   }}
                 >
                   <div className="form-group">
-                    <label
-                      className="form-label"
-                      style={{
-                        display: 'block',
-                        marginBottom: '4px',
-                        color: '#cbd5e1',
-                      }}
-                    >
+                    <label className="form-label" style={fieldLabelStyle}>
                       CNH
                     </label>
                     <input
@@ -606,35 +791,25 @@ export default function CriarUsuario() {
                   </div>
 
                   <div className="form-group">
-                    <label
-                      className="form-label"
-                      style={{
-                        display: 'block',
-                        marginBottom: '4px',
-                        color: '#cbd5e1',
-                      }}
-                    >
+                    <label className="form-label" style={fieldLabelStyle}>
                       Categoria CNH
                     </label>
-                    <input
+                    <select
                       className="input-control"
-                      type="text"
                       value={categoriaCnh}
                       onChange={(e) => setCategoriaCnh(e.target.value)}
-                      placeholder="Ex: B, D, AE"
-                      maxLength={5}
-                    />
+                    >
+                      <option value="">Selecione</option>
+                      {CATEGORIAS_CNH.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="form-group">
-                    <label
-                      className="form-label"
-                      style={{
-                        display: 'block',
-                        marginBottom: '4px',
-                        color: '#cbd5e1',
-                      }}
-                    >
+                    <label className="form-label" style={fieldLabelStyle}>
                       Vencimento CNH
                     </label>
                     <input
@@ -649,8 +824,8 @@ export default function CriarUsuario() {
 
               <small style={{ color: '#94a3b8' }}>
                 {isAdmin
-                  ? 'Como ADMIN, você pode criar, editar e excluir usuários MOTORISTA, GESTOR ou ADMIN e definir quem atua como motorista.'
-                  : 'Como GESTOR, você pode criar, editar e excluir usuários MOTORISTA ou GESTOR e definir quem atua como motorista.'}
+                  ? 'Como ADMIN, pode criar, editar e excluir utilizadores MOTORISTA, GESTOR ou ADMIN e definir quem atua como motorista.'
+                  : 'Como GESTOR, pode criar, editar e excluir utilizadores MOTORISTA ou GESTOR e definir quem atua como motorista.'}
               </small>
 
               <div className="modal-actions">
@@ -667,10 +842,10 @@ export default function CriarUsuario() {
                   disabled={salvando}
                 >
                   {salvando
-                    ? 'Salvando...'
+                    ? 'A guardar...'
                     : editingId
-                      ? 'Atualizar Usuário'
-                      : 'Criar Usuário'}
+                      ? 'Atualizar Utilizador'
+                      : 'Criar Utilizador'}
                 </button>
               </div>
             </form>

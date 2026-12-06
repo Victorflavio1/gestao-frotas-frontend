@@ -6,6 +6,13 @@ import {
   deleteManutencao,
 } from '../services/manutencaoService';
 import { getVeiculos } from '../services/veiculoService';
+import { adicionarLogoCabecalhoPdf } from '../utils/pdfLogo';
+import {
+  OPCOES_PREVENTIVA,
+  identificarComponenteManutencao,
+  sugerirProximaRevisao,
+  formatarDescricaoComComponente,
+} from '../utils/preventivaUtils';
 import {
   Plus,
   Trash2,
@@ -19,11 +26,23 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  Filter,
+  Calendar,
+  RotateCcw,
 } from 'lucide-react';
-import {
-  exportarManutencoesPDF,
-  exportarManutencoesExcel,
-} from '../utils/exportUtils';
+import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+
+const thStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const tdStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
 
 const sectionTitleStyle = {
   fontSize: '0.78rem',
@@ -43,6 +62,100 @@ const fieldLabelStyle = {
   color: '#cbd5e1',
 };
 
+const extrairDataIso = (valor) => {
+  if (!valor) return '';
+  const str = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+};
+
+const formatarDataPtBr = (valor) => {
+  const iso = extrairDataIso(valor);
+  if (!iso) return '-';
+  const [ano, mes, dia] = iso.split('-');
+  return `${dia}/${mes}/${ano}`;
+};
+
+const formatarTextoLimpo = (valor) => {
+  if (valor == null || valor === '') return '-';
+  const texto = String(valor).trim().replace(/_/g, ' ');
+  return texto || '-';
+};
+
+const formatarEmissaoCompleta = (data = new Date()) => {
+  const dataStr = data.toLocaleDateString('pt-BR');
+  const horaStr = data.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${dataStr} às ${horaStr}`;
+};
+
+const extrairPlacaMarcaModelo = (item, veiculosLista = []) => {
+  const placaDireta = String(
+    item.veiculo_placa || item.placa || item.veiculo?.placa || '',
+  )
+    .trim()
+    .toUpperCase();
+  const veiculoId = item.veiculo_id ?? item.veiculo?.id;
+
+  const veicMatch = veiculosLista.find(
+    (v) =>
+      (veiculoId != null && String(v.id) === String(veiculoId)) ||
+      (placaDireta && String(v.placa || '').trim().toUpperCase() === placaDireta),
+  );
+
+  const placa =
+    placaDireta ||
+    String(veicMatch?.placa || '').trim().toUpperCase() ||
+    (veiculoId != null ? String(veiculoId) : '-');
+
+  let marca = String(
+    item.veiculo_marca ||
+      item.marca ||
+      item.veiculo?.marca ||
+      veicMatch?.marca ||
+      '',
+  ).trim();
+
+  let modelo = String(
+    item.veiculo_modelo ||
+      item.modelo ||
+      item.veiculo?.modelo ||
+      veicMatch?.modelo ||
+      '',
+  ).trim();
+
+  if (marca && modelo) {
+    const marcaUpper = marca.toUpperCase();
+    const modeloUpper = modelo.toUpperCase();
+    if (modeloUpper.startsWith(`${marcaUpper} `)) {
+      const restModelo = modelo.slice(marca.length).trim();
+      if (restModelo) modelo = restModelo;
+    }
+    return { placa, marca, modelo };
+  }
+
+  const combinado = modelo || marca;
+  if (!combinado) {
+    return { placa, marca: '-', modelo: '-' };
+  }
+
+  const partes = combinado.split(/\s+/);
+  if (partes.length >= 2) {
+    return {
+      placa,
+      marca: partes[0],
+      modelo: partes.slice(1).join(' '),
+    };
+  }
+
+  return { placa, marca: combinado, modelo: '-' };
+};
+
 export default function Manutencoes() {
   const nivelAcesso = (
     localStorage.getItem('nivel_acesso') ||
@@ -58,7 +171,14 @@ export default function Manutencoes() {
 
   const [manutencoes, setManutencoes] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
+
+  // Estados dos Filtros
   const [busca, setBusca] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState('TODOS');
+  const [filtroStatus, setFiltroStatus] = useState('TODOS');
+  const [dataInicio, setDataInicio] = useState('');
+  const [dataFim, setDataFim] = useState('');
+
   const [showModal, setShowModal] = useState(false);
   const [showDetalhesModal, setShowDetalhesModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -73,6 +193,8 @@ export default function Manutencoes() {
   const [oficina, setOficina] = useState('');
   const [valorMaoObra, setValorMaoObra] = useState('');
   const [valorPecas, setValorPecas] = useState('');
+  const [componentePreventivo, setComponentePreventivo] = useState('TROCA_DE_OLEO');
+  const [regimeUso, setRegimeUso] = useState('NORMAL');
   const [descricaoServico, setDescricaoServico] = useState('');
   const [proximaKm, setProximaKm] = useState('');
   const [proximaData, setProximaData] = useState('');
@@ -81,9 +203,7 @@ export default function Manutencoes() {
     try {
       const [dataManut, dataVeic] = await Promise.all([
         getManutencoes().catch(() => []),
-        podeGerenciarManutencao
-          ? getVeiculos().catch(() => [])
-          : Promise.resolve([]),
+        getVeiculos().catch(() => []),
       ]);
       setManutencoes(dataManut || []);
       setVeiculos(dataVeic || []);
@@ -96,22 +216,56 @@ export default function Manutencoes() {
     carregarDados();
   }, [podeGerenciarManutencao]);
 
-  // Cálculo automático do custo total no form
   const custoTotalCalculado = useMemo(() => {
     const maoObra = Number(valorMaoObra) || 0;
     const pecas = Number(valorPecas) || 0;
     return maoObra + pecas;
   }, [valorMaoObra, valorPecas]);
 
+  const aplicarSugestaoPreventiva = ({
+    novoVeiculoId = veiculoId,
+    novoTipo = tipoManutencao,
+    novoComponente = componentePreventivo,
+    novoRegime = regimeUso,
+    novoKm = kmAtual,
+    novaData = dataManutencao,
+    forcarSobrescrita = false,
+  }) => {
+    if (String(novoTipo || '').toUpperCase() !== 'PREVENTIVA') return;
+    const veic = veiculos.find((v) => String(v.id) === String(novoVeiculoId));
+    const sugestao = sugerirProximaRevisao({
+      veiculo: veic,
+      componenteValue: novoComponente,
+      regimeUso: novoRegime,
+      kmBase: novoKm,
+      dataBaseIso: novaData,
+    });
+    if (sugestao.proximaKm && (forcarSobrescrita || !proximaKm)) {
+      setProximaKm(String(sugestao.proximaKm));
+    }
+    if (sugestao.proximaData && (forcarSobrescrita || !proximaData)) {
+      setProximaData(sugestao.proximaData);
+    }
+  };
+
   const handleSelecionarVeiculo = (novoVeiculoId) => {
     setVeiculoId(novoVeiculoId);
-    if (!editingId && novoVeiculoId && !kmAtual) {
+    let kmBase = kmAtual;
+    if (!editingId && novoVeiculoId) {
       const selecionado = veiculos.find(
         (v) => String(v.id) === String(novoVeiculoId),
       );
-      if (selecionado?.km_atual) {
-        setKmAtual(String(selecionado.km_atual));
+      if (selecionado?.km_atual != null && !kmAtual) {
+        kmBase = String(selecionado.km_atual);
+        setKmAtual(kmBase);
       }
+    }
+    if (!editingId) {
+      aplicarSugestaoPreventiva({
+        novoVeiculoId,
+        novoKm: kmBase,
+        forcarSobrescrita: true,
+      });
     }
   };
 
@@ -119,13 +273,16 @@ export default function Manutencoes() {
     if (!podeGerenciarManutencao) return;
     setEditingId(null);
     setVeiculoId('');
+    const hojeIso = new Date().toISOString().split('T')[0];
     setTipoManutencao('PREVENTIVA');
     setStatus('CONCLUIDA');
-    setDataManutencao(new Date().toISOString().split('T')[0]);
+    setDataManutencao(hojeIso);
     setKmAtual('');
     setOficina('');
     setValorMaoObra('');
     setValorPecas('');
+    setComponentePreventivo('TROCA_DE_OLEO');
+    setRegimeUso('NORMAL');
     setDescricaoServico('');
     setProximaKm('');
     setProximaData('');
@@ -136,16 +293,20 @@ export default function Manutencoes() {
     if (!podeGerenciarManutencao) return;
     setEditingId(m.id);
     setVeiculoId(m.veiculo_id);
+    const opIdentificada = identificarComponenteManutencao(m);
+    const descLimpa = String(m.descricao_servico || '').replace(/^\[[^\]]+\]\s*/, '').trim();
     setTipoManutencao(m.tipo_manutencao);
     setStatus(m.status);
-    setDataManutencao(m.data_manutencao ? m.data_manutencao.split('T')[0] : '');
+    setDataManutencao(extrairDataIso(m.data_manutencao));
     setKmAtual(m.km_atual);
     setOficina(m.oficina || '');
     setValorMaoObra(m.valor_mao_obra || '');
     setValorPecas(m.valor_pecas || '');
-    setDescricaoServico(m.descricao_servico || '');
+    setComponentePreventivo(opIdentificada.value);
+    setRegimeUso('NORMAL');
+    setDescricaoServico(descLimpa);
     setProximaKm(m.proxima_km || '');
-    setProximaData(m.proxima_data ? m.proxima_data.split('T')[0] : '');
+    setProximaData(extrairDataIso(m.proxima_data));
     setShowModal(true);
   };
 
@@ -162,7 +323,10 @@ export default function Manutencoes() {
       oficina,
       valor_mao_obra: Number(valorMaoObra) || 0,
       valor_pecas: Number(valorPecas) || 0,
-      descricao_servico: descricaoServico,
+      descricao_servico:
+        String(tipoManutencao || '').toUpperCase() === 'PREVENTIVA'
+          ? formatarDescricaoComComponente(componentePreventivo, descricaoServico)
+          : descricaoServico,
       proxima_km: proximaKm ? Number(proximaKm) : null,
       proxima_data: proximaData || null,
     };
@@ -195,123 +359,706 @@ export default function Manutencoes() {
   };
 
   const manutencoesFiltradas = useMemo(() => {
+    const termo = busca.toLowerCase().trim();
+
     return manutencoes.filter((m) => {
-      const termo = busca.toLowerCase();
-      const placa = m.veiculo_placa || '';
-      const modelo = m.veiculo_modelo || '';
-      const oficinaNome = m.oficina || '';
+      const { placa, marca, modelo } = extrairPlacaMarcaModelo(m, veiculos);
+      const placaLower = placa.toLowerCase();
+      const marcaLower = marca.toLowerCase();
+      const modeloLower = modelo.toLowerCase();
+      const oficinaNome = String(m.oficina || '').toLowerCase();
+      const tipo = String(m.tipo_manutencao || '').toUpperCase();
+      const st = String(m.status || '').toUpperCase();
+      const dataIso = extrairDataIso(m.data_manutencao);
+
+      const combinaBusca =
+        !termo ||
+        placaLower.includes(termo) ||
+        marcaLower.includes(termo) ||
+        modeloLower.includes(termo) ||
+        oficinaNome.includes(termo);
+
+      const combinaTipo = filtroTipo === 'TODOS' || tipo === filtroTipo;
+      const combinaStatus = filtroStatus === 'TODOS' || st === filtroStatus;
+      const combinaDataInicio =
+        !dataInicio || (dataIso && dataIso >= dataInicio);
+      const combinaDataFim = !dataFim || (dataIso && dataIso <= dataFim);
+
       return (
-        placa.toLowerCase().includes(termo) ||
-        modelo.toLowerCase().includes(termo) ||
-        oficinaNome.toLowerCase().includes(termo)
+        combinaBusca &&
+        combinaTipo &&
+        combinaStatus &&
+        combinaDataInicio &&
+        combinaDataFim
       );
     });
-  }, [manutencoes, busca]);
+  }, [manutencoes, veiculos, busca, filtroTipo, filtroStatus, dataInicio, dataFim]);
+
+  const temFiltroAtivo = Boolean(
+    busca.trim() ||
+      filtroTipo !== 'TODOS' ||
+      filtroStatus !== 'TODOS' ||
+      dataInicio ||
+      dataFim,
+  );
+
+  const limparFiltros = () => {
+    setBusca('');
+    setFiltroTipo('TODOS');
+    setFiltroStatus('TODOS');
+    setDataInicio('');
+    setDataFim('');
+  };
+
+  const getCustoTotalItem = (m) => {
+    if (m.custo_total != null && m.custo_total !== '') {
+      return Number(m.custo_total) || 0;
+    }
+    return (Number(m.valor_mao_obra) || 0) + (Number(m.valor_pecas) || 0);
+  };
+
+  const colunasExportacao = useMemo(
+    () => [
+      {
+        header: 'DATA',
+        align: 'left',
+        accessor: (m) => formatarDataPtBr(m.data_manutencao),
+      },
+      {
+        header: 'PLACA',
+        align: 'left',
+        destaquePlaca: true,
+        accessor: (m) => extrairPlacaMarcaModelo(m, veiculos).placa,
+      },
+      {
+        header: 'MARCA',
+        align: 'left',
+        accessor: (m) => extrairPlacaMarcaModelo(m, veiculos).marca,
+      },
+      {
+        header: 'MODELO',
+        align: 'left',
+        accessor: (m) => extrairPlacaMarcaModelo(m, veiculos).modelo,
+      },
+      {
+        header: 'TIPO',
+        align: 'left',
+        accessor: (m) => formatarTextoLimpo(m.tipo_manutencao),
+      },
+      {
+        header: 'OFICINA',
+        align: 'left',
+        accessor: (m) => formatarTextoLimpo(m.oficina),
+      },
+      {
+        header: 'KM ATUAL',
+        align: 'right',
+        accessor: (m) =>
+          m.km_atual
+            ? `${Number(m.km_atual).toLocaleString('pt-BR')} km`
+            : '-',
+      },
+      {
+        header: 'MÃO DE OBRA',
+        align: 'right',
+        tipoSoma: 'moeda',
+        rawValue: (m) => Number(m.valor_mao_obra || 0),
+        accessor: (m) =>
+          Number(m.valor_mao_obra || 0).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          }),
+      },
+      {
+        header: 'PEÇAS',
+        align: 'right',
+        tipoSoma: 'moeda',
+        rawValue: (m) => Number(m.valor_pecas || 0),
+        accessor: (m) =>
+          Number(m.valor_pecas || 0).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          }),
+      },
+      {
+        header: 'CUSTO TOTAL',
+        align: 'right',
+        destaqueTotal: true,
+        tipoSoma: 'moeda',
+        rawValue: (m) => getCustoTotalItem(m),
+        accessor: (m) =>
+          getCustoTotalItem(m).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          }),
+      },
+      {
+        header: 'STATUS',
+        align: 'center',
+        accessor: (m) => formatarTextoLimpo(m.status),
+      },
+    ],
+    [veiculos],
+  );
+
+  const totaisExportacao = useMemo(() => {
+    const totais = {};
+    colunasExportacao.forEach((col) => {
+      if (col.tipoSoma && col.rawValue) {
+        totais[col.header] = manutencoesFiltradas.reduce(
+          (acc, row) => acc + (Number(col.rawValue(row)) || 0),
+          0,
+        );
+      }
+    });
+    return totais;
+  }, [colunasExportacao, manutencoesFiltradas]);
+
+  const formatarCelulaTotal = (col) => {
+    const soma = totaisExportacao[col.header] ?? 0;
+    if (col.tipoSoma === 'moeda') {
+      return Number(soma).toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      });
+    }
+    return '';
+  };
+
+  const montarSubtituloFiltros = (incluirEmissao = true) => {
+    const partes = [];
+    if (incluirEmissao) {
+      partes.push(`Emitido em: ${new Date().toLocaleString('pt-BR')}`);
+    }
+    if (busca.trim()) {
+      partes.push(`Busca: "${busca.trim()}"`);
+    }
+    if (filtroTipo !== 'TODOS') {
+      partes.push(`Tipo: ${formatarTextoLimpo(filtroTipo)}`);
+    }
+    if (filtroStatus !== 'TODOS') {
+      partes.push(`Status: ${formatarTextoLimpo(filtroStatus)}`);
+    }
+    if (dataInicio || dataFim) {
+      partes.push(
+        `Período: ${dataInicio ? formatarDataPtBr(dataInicio) : 'Início'} até ${
+          dataFim ? formatarDataPtBr(dataFim) : 'Atual'
+        }`,
+      );
+    }
+    return partes.join(' | ');
+  };
+
+  const handleExportarExcel = () => {
+    if (manutencoesFiltradas.length === 0) return;
+
+    const tituloCompleto = podeGerenciarManutencao
+      ? 'Sistema Gestão de Frotas - Relatório: Gestão de Manutenções'
+      : 'Sistema Gestão de Frotas - Relatório: Manutenções (Consulta)';
+    const subtitulo = montarSubtituloFiltros(true);
+    const headers = colunasExportacao.map((c) => c.header);
+
+    const linhasDados = manutencoesFiltradas.map((m) =>
+      colunasExportacao.map((col) => {
+        if (col.tipoSoma === 'moeda') {
+          return Number(col.rawValue(m) || 0);
+        }
+        return col.accessor(m);
+      }),
+    );
+
+    const linhaTotal = colunasExportacao.map((col, idx) => {
+      if (idx === 0) return 'TOTAL';
+      if (col.tipoSoma) return Number(totaisExportacao[col.header] || 0);
+      return '';
+    });
+
+    const matriz = [
+      [tituloCompleto],
+      [subtitulo],
+      [],
+      headers,
+      ...linhasDados,
+      linhaTotal,
+    ];
+
+    const ws = XLSX.utils.aoa_to_sheet(matriz);
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(headers.length - 1, 0) } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: Math.max(headers.length - 1, 0) } },
+    ];
+    ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length + 6, 16) }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Manutencoes');
+    XLSX.writeFile(wb, 'relatorio_manutencoes.xlsx');
+  };
+
+  const handleExportarPDF = async () => {
+    if (manutencoesFiltradas.length === 0) return;
+
+    try {
+      const doc = new jsPDF({ orientation: 'landscape' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const emitidoEm = formatarEmissaoCompleta(new Date());
+
+      const { textX, logoBottomY } = await adicionarLogoCabecalhoPdf(doc, {
+        src: '/logo-frota.png',
+        x: 14,
+        y: 8,
+        maxHeight: 26,
+        maxWidth: 38,
+        gap: 7,
+      });
+
+      const headerStartX = textX > 14 ? textX : 14;
+      const subtituloFiltros = montarSubtituloFiltros(false);
+
+      // Tons de cinza no cabeçalho, subtítulo, tabela e rodapé
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(17);
+      doc.setTextColor(31, 41, 55);
+      doc.text('Sistema Gestão de Frotas', headerStartX, 15.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      doc.setTextColor(75, 85, 99);
+      doc.text(
+        podeGerenciarManutencao
+          ? 'Relatório: Gestão de Manutenções'
+          : 'Relatório: Manutenções (Consulta)',
+        headerStartX,
+        22.5,
+      );
+
+      let textoY = 28.5;
+      if (subtituloFiltros) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(107, 114, 128);
+        doc.text(subtituloFiltros, headerStartX, 28.5);
+        textoY = 34.5;
+      }
+
+      const body = manutencoesFiltradas.map((m) =>
+        colunasExportacao.map((c) => c.accessor(m)),
+      );
+
+      body.push(
+        colunasExportacao.map((col, idx) =>
+          idx === 0 ? 'TOTAL' : col.tipoSoma ? formatarCelulaTotal(col) : '',
+        ),
+      );
+
+      const startY = Math.max(textoY, logoBottomY + 5);
+      const totalRowIndex = body.length - 1;
+
+      autoTable(doc, {
+        head: [colunasExportacao.map((c) => c.header)],
+        body,
+        startY,
+        margin: { left: 14, right: 14, bottom: 20 },
+        theme: 'grid',
+        styles: {
+          fontSize: 8,
+          cellPadding: { top: 3.5, right: 4, bottom: 3.5, left: 4 },
+          textColor: [31, 41, 55],
+          lineColor: [209, 213, 219],
+          lineWidth: 0.2,
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: [55, 65, 81],
+          textColor: [249, 250, 251],
+          fontStyle: 'bold',
+          halign: 'left',
+        },
+        alternateRowStyles: {
+          fillColor: [249, 250, 251],
+        },
+        didParseCell: (data) => {
+          const col = colunasExportacao[data.column.index];
+          if (!col) return;
+
+          if (data.section === 'head') {
+            data.cell.styles.halign = col.align || 'left';
+            data.cell.styles.cellPadding = {
+              top: 4,
+              right: 4,
+              bottom: 4,
+              left: 4,
+            };
+            return;
+          }
+
+          if (data.section === 'body') {
+            data.cell.styles.halign = col.align || 'left';
+            const isTotalRow = data.row.index === totalRowIndex;
+
+            if (isTotalRow) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.fillColor = [229, 231, 235];
+              data.cell.styles.textColor = [17, 24, 39];
+            } else if (col.destaquePlaca) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.textColor = [55, 65, 81];
+            } else if (col.destaqueTotal) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.textColor = [17, 24, 39];
+            }
+          }
+        },
+      });
+
+      const totalPaginas = doc.getNumberOfPages();
+      for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
+        doc.setPage(pagina);
+        const footerY = pageHeight - 10;
+
+        doc.setDrawColor(209, 213, 219);
+        doc.setLineWidth(0.3);
+        doc.line(14, footerY - 4, pageWidth - 14, footerY - 4);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(55, 65, 81);
+        doc.text('Sistema Gestão de Frotas', 14, footerY);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(107, 114, 128);
+        doc.text(
+          `Página ${pagina} de ${totalPaginas}  |  Emitido em ${emitidoEm}`,
+          pageWidth - 14,
+          footerY,
+          { align: 'right' },
+        );
+      }
+
+      doc.save('relatorio_manutencoes.pdf');
+    } catch (err) {
+      console.error('Erro ao exportar PDF de manutenções:', err);
+      alert('Erro ao gerar o PDF.');
+    }
+  };
 
   return (
     <>
-      <div className="page-header">
-        <h1 className="page-title" style={{ margin: 0 }}>
+      <style>{`
+        .header-actions-container {
+          display: flex;
+          gap: 10px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+
+        .filter-card {
+          background-color: #1e293b;
+          border-radius: 8px;
+          padding: 16px;
+          margin-bottom: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+          gap: 12px;
+        }
+
+        input[type="date"] {
+          color-scheme: dark;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(1) brightness(1.1);
+          opacity: 0.9;
+          cursor: pointer;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator:hover {
+          opacity: 1;
+        }
+      `}</style>
+
+      <div className="page-header" style={{ marginBottom: '16px' }}>
+        <h1
+          className="page-title"
+          style={{
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <Wrench size={24} />
           {podeGerenciarManutencao
             ? 'Gestão de Manutenções'
             : 'Manutenções (Consulta)'}
         </h1>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div className="header-actions-container">
           <button
-            className="btn-secondary btn-export-excel"
-            onClick={() => exportarManutencoesExcel(manutencoes)}
+            type="button"
+            className="btn-secondary"
+            onClick={handleExportarExcel}
+            disabled={manutencoesFiltradas.length === 0}
             title="Exportar Filtrados para Excel"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#166534',
+              color: '#fff',
+            }}
           >
             <FileSpreadsheet size={18} />
             Excel
           </button>
 
           <button
-            className="btn-secondary btn-export-pdf"
-            onClick={() => exportarManutencoesPDF(manutencoes)}
+            type="button"
+            className="btn-secondary"
+            onClick={handleExportarPDF}
+            disabled={manutencoesFiltradas.length === 0}
             title="Exportar Filtrados para PDF"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#991b1b',
+              color: '#fff',
+            }}
           >
             <FileText size={18} /> PDF
           </button>
 
           {podeGerenciarManutencao && (
-            <button className="btn-primary" onClick={handleOpenModalNovo}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleOpenModalNovo}
+            >
               <Plus size={18} /> Nova Manutenção
             </button>
           )}
         </div>
       </div>
 
-      {/* BARRA DE BUSCA */}
-      <div
-        style={{
-          marginBottom: '16px',
-          position: 'relative',
-          maxWidth: '360px',
-        }}
-      >
-        <Search
-          size={18}
-          style={{
-            position: 'absolute',
-            left: '12px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            color: '#94a3b8',
-          }}
-        />
-        <input
-          className="input-control"
-          style={{ paddingLeft: '38px' }}
-          placeholder="Buscar por placa, modelo ou oficina..."
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
+      {/* BARRA DE FILTROS NO PADRÃO DO SISTEMA */}
+      <div className="filter-card">
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-busca-manut"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Search size={14} /> Pesquisa
+          </label>
+          <input
+            id="filtro-busca-manut"
+            className="input-control"
+            placeholder="Placa, modelo ou oficina..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-tipo-manut"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Filter size={14} /> Tipo
+          </label>
+          <select
+            id="filtro-tipo-manut"
+            className="input-control"
+            value={filtroTipo}
+            onChange={(e) => setFiltroTipo(e.target.value)}
+          >
+            <option value="TODOS">Todos os Tipos</option>
+            <option value="PREVENTIVA">Preventiva</option>
+            <option value="CORRETIVA">Corretiva</option>
+          </select>
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-status-manut"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Filter size={14} /> Status
+          </label>
+          <select
+            id="filtro-status-manut"
+            className="input-control"
+            value={filtroStatus}
+            onChange={(e) => setFiltroStatus(e.target.value)}
+          >
+            <option value="TODOS">Todos os Status</option>
+            <option value="CONCLUIDA">Concluída</option>
+            <option value="EM_ANDAMENTO">Em Andamento</option>
+            <option value="AGENDADA">Agendada</option>
+          </select>
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-manut-data-inicio"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Calendar size={14} /> Data Inicial
+          </label>
+          <input
+            id="filtro-manut-data-inicio"
+            type="date"
+            className="input-control"
+            value={dataInicio}
+            max={dataFim || undefined}
+            onChange={(e) => setDataInicio(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-manut-data-fim"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Calendar size={14} /> Data Final
+          </label>
+          <input
+            id="filtro-manut-data-fim"
+            type="date"
+            className="input-control"
+            value={dataFim}
+            min={dataInicio || undefined}
+            onChange={(e) => setDataFim(e.target.value)}
+          />
+        </div>
       </div>
+
+      {temFiltroAtivo && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginBottom: '12px',
+          }}
+        >
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={limparFiltros}
+            style={{ padding: '6px 12px' }}
+          >
+            <RotateCcw size={15} /> Limpar Filtros
+          </button>
+        </div>
+      )}
 
       {/* TABELA */}
       <div className="table-container">
         <table className="custom-table">
           <thead>
             <tr>
-              <th>Data</th>
-              <th>Veículo</th>
-              <th>Tipo</th>
-              <th>Oficina</th>
-              <th>KM Atual</th>
-              <th>Custo Total</th>
-              <th>Status</th>
-              <th style={{ textAlign: 'center' }}>
-                {podeGerenciarManutencao ? 'Ações' : 'Detalhes'}
+              <th style={{ ...thStyle, textAlign: 'left' }}>DATA</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>VEÍCULO</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>TIPO</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>OFICINA</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>KM ATUAL</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>CUSTO TOTAL</th>
+              <th style={{ ...thStyle, textAlign: 'center' }}>STATUS</th>
+              <th
+                style={{
+                  ...thStyle,
+                  textAlign: 'center',
+                  width: '140px',
+                }}
+              >
+                {podeGerenciarManutencao ? 'AÇÕES' : 'DETALHES'}
               </th>
             </tr>
           </thead>
           <tbody>
             {manutencoesFiltradas.length > 0 ? (
               manutencoesFiltradas.map((m) => {
+                const { placa, modelo } = extrairPlacaMarcaModelo(m, veiculos);
                 const dataFormatada = m.data_manutencao
                   ? new Date(m.data_manutencao).toLocaleDateString('pt-BR')
                   : '-';
-                const custoFormatado = Number(
-                  m.custo_total || 0,
-                ).toLocaleString('pt-BR', {
-                  style: 'currency',
-                  currency: 'BRL',
-                });
+                const custoFormatado = getCustoTotalItem(m).toLocaleString(
+                  'pt-BR',
+                  {
+                    style: 'currency',
+                    currency: 'BRL',
+                  },
+                );
 
                 return (
                   <tr key={m.id}>
-                    <td data-label="Data">{dataFormatada}</td>
                     <td
-                      data-label="Veículo"
-                      style={{ fontWeight: 'bold', color: '#60a5fa' }}
+                      data-label="DATA"
+                      style={{ ...tdStyle, whiteSpace: 'nowrap' }}
                     >
-                      {m.veiculo_placa}{' '}
-                      <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                        ({m.veiculo_modelo})
-                      </span>
+                      {dataFormatada}
                     </td>
-                    <td data-label="Tipo">
+                    <td
+                      data-label="VEÍCULO"
+                      style={{
+                        ...tdStyle,
+                        fontWeight: 700,
+                        color: '#60a5fa',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {placa}{' '}
+                      {modelo && modelo !== '-' && (
+                        <span
+                          style={{
+                            fontSize: '0.8rem',
+                            color: '#94a3b8',
+                            fontWeight: 400,
+                          }}
+                        >
+                          ({modelo})
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      data-label="TIPO"
+                      style={{ ...tdStyle, whiteSpace: 'nowrap' }}
+                    >
                       <span
                         style={{
                           fontSize: '0.75rem',
@@ -328,22 +1075,46 @@ export default function Manutencoes() {
                           fontWeight: 'bold',
                         }}
                       >
-                        {m.tipo_manutencao}
+                        {formatarTextoLimpo(m.tipo_manutencao)}
                       </span>
                     </td>
-                    <td data-label="Oficina">{m.oficina || '-'}</td>
-                    <td data-label="KM Atual">
+                    <td data-label="OFICINA" style={tdStyle}>
+                      {m.oficina || '-'}
+                    </td>
+                    <td
+                      data-label="KM ATUAL"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'right',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
                       {m.km_atual
                         ? `${Number(m.km_atual).toLocaleString('pt-BR')} km`
                         : '-'}
                     </td>
                     <td
-                      data-label="Custo Total"
-                      style={{ fontWeight: 'bold', color: '#34d399' }}
+                      data-label="CUSTO TOTAL"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'right',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums',
+                        fontWeight: 700,
+                        color: '#34d399',
+                      }}
                     >
                       {custoFormatado}
                     </td>
-                    <td data-label="Status">
+                    <td
+                      data-label="STATUS"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {m.status === 'CONCLUIDA' && (
                         <span
                           className="status-badge"
@@ -389,12 +1160,20 @@ export default function Manutencoes() {
                     </td>
                     <td
                       data-label={
-                        podeGerenciarManutencao ? 'Ações' : 'Detalhes'
+                        podeGerenciarManutencao ? 'AÇÕES' : 'DETALHES'
                       }
-                      style={{ textAlign: 'center' }}
+                      style={{ ...tdStyle, textAlign: 'center' }}
                     >
-                      <div style={{ display: 'inline-flex', gap: '8px' }}>
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '12px',
+                        }}
+                      >
                         <button
+                          type="button"
                           onClick={() => {
                             setSelectedManutencao(m);
                             setShowDetalhesModal(true);
@@ -407,6 +1186,7 @@ export default function Manutencoes() {
                         {podeGerenciarManutencao && (
                           <>
                             <button
+                              type="button"
                               onClick={() => handleOpenModalEditar(m)}
                               className="btn-icon-secondary"
                               title="Editar Manutenção"
@@ -414,6 +1194,7 @@ export default function Manutencoes() {
                               <Edit size={18} />
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleDelete(m.id)}
                               className="btn-icon-danger"
                               title="Excluir Manutenção"
@@ -431,9 +1212,9 @@ export default function Manutencoes() {
               <tr>
                 <td
                   colSpan="8"
-                  style={{ textAlign: 'center', padding: '24px' }}
+                  style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
                 >
-                  Nenhuma manutenção registrada.
+                  Nenhuma manutenção encontrada para os filtros selecionados.
                 </td>
               </tr>
             )}
@@ -454,7 +1235,11 @@ export default function Manutencoes() {
                 <Wrench size={22} style={{ marginRight: '8px' }} />
                 {editingId ? 'Editar Manutenção' : 'Nova Manutenção'}
               </h2>
-              <button className="btn-close" onClick={() => setShowModal(false)}>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setShowModal(false)}
+              >
                 <X size={20} />
               </button>
             </div>
@@ -496,13 +1281,67 @@ export default function Manutencoes() {
                     <select
                       className="input-control"
                       value={tipoManutencao}
-                      onChange={(e) => setTipoManutencao(e.target.value)}
+                      onChange={(e) => {
+                        const novoTipo = e.target.value;
+                        setTipoManutencao(novoTipo);
+                        if (novoTipo === 'PREVENTIVA') {
+                          aplicarSugestaoPreventiva({
+                            novoTipo,
+                            forcarSobrescrita: !editingId,
+                          });
+                        }
+                      }}
                       required
                     >
                       <option value="PREVENTIVA">Preventiva</option>
                       <option value="CORRETIVA">Corretiva</option>
                     </select>
                   </div>
+
+                  {tipoManutencao === 'PREVENTIVA' && (
+                    <div>
+                      <label style={fieldLabelStyle}>Componente / Serviço *</label>
+                      <select
+                        className="input-control"
+                        value={componentePreventivo}
+                        onChange={(e) => {
+                          const novoComp = e.target.value;
+                          setComponentePreventivo(novoComp);
+                          aplicarSugestaoPreventiva({
+                            novoComponente: novoComp,
+                            forcarSobrescrita: true,
+                          });
+                        }}
+                      >
+                        {OPCOES_PREVENTIVA.map((op) => (
+                          <option key={op.value} value={op.value}>
+                            {op.label} ({op.grupo})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {tipoManutencao === 'PREVENTIVA' && (
+                    <div>
+                      <label style={fieldLabelStyle}>Regime de Uso</label>
+                      <select
+                        className="input-control"
+                        value={regimeUso}
+                        onChange={(e) => {
+                          const novoReg = e.target.value;
+                          setRegimeUso(novoReg);
+                          aplicarSugestaoPreventiva({
+                            novoRegime: novoReg,
+                            forcarSobrescrita: true,
+                          });
+                        }}
+                      >
+                        <option value="NORMAL">Uso Normal</option>
+                        <option value="SEVERO">Uso Severo / Estrada de Terra</option>
+                      </select>
+                    </div>
+                  )}
 
                   <div>
                     <label style={fieldLabelStyle}>Status *</label>
@@ -707,6 +1546,7 @@ export default function Manutencoes() {
             <div className="modal-header">
               <h2>Detalhes da Manutenção #{selectedManutencao.id}</h2>
               <button
+                type="button"
                 className="btn-close"
                 onClick={() => setShowDetalhesModal(false)}
               >
@@ -722,20 +1562,21 @@ export default function Manutencoes() {
               }}
             >
               <div>
-                <strong>Veículo:</strong> {selectedManutencao.veiculo_placa} -{' '}
-                {selectedManutencao.veiculo_modelo}
+                <strong>Veículo:</strong>{' '}
+                {extrairPlacaMarcaModelo(selectedManutencao, veiculos).placa} -{' '}
+                {extrairPlacaMarcaModelo(selectedManutencao, veiculos).modelo}
               </div>
               <div>
-                <strong>Tipo:</strong> {selectedManutencao.tipo_manutencao}
+                <strong>Tipo:</strong>{' '}
+                {formatarTextoLimpo(selectedManutencao.tipo_manutencao)}
               </div>
               <div>
-                <strong>Status:</strong> {selectedManutencao.status}
+                <strong>Status:</strong>{' '}
+                {formatarTextoLimpo(selectedManutencao.status)}
               </div>
               <div>
                 <strong>Data:</strong>{' '}
-                {new Date(
-                  selectedManutencao.data_manutencao,
-                ).toLocaleDateString('pt-BR')}
+                {formatarDataPtBr(selectedManutencao.data_manutencao)}
               </div>
               <div>
                 <strong>KM Atual:</strong>{' '}
@@ -761,7 +1602,7 @@ export default function Manutencoes() {
               <div>
                 <strong>Custo Total:</strong>{' '}
                 <span style={{ color: '#34d399', fontWeight: 'bold' }}>
-                  {Number(selectedManutencao.custo_total || 0).toLocaleString(
+                  {getCustoTotalItem(selectedManutencao).toLocaleString(
                     'pt-BR',
                     { style: 'currency', currency: 'BRL' },
                   )}
@@ -778,14 +1619,13 @@ export default function Manutencoes() {
                   : '-'}{' '}
                 /{' '}
                 {selectedManutencao.proxima_data
-                  ? new Date(
-                      selectedManutencao.proxima_data,
-                    ).toLocaleDateString('pt-BR')
+                  ? formatarDataPtBr(selectedManutencao.proxima_data)
                   : '-'}
               </div>
             </div>
             <div className="modal-actions" style={{ marginTop: '20px' }}>
               <button
+                type="button"
                 className="btn-secondary"
                 onClick={() => setShowDetalhesModal(false)}
               >

@@ -20,8 +20,21 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  Filter,
+  Calendar,
+  RotateCcw,
 } from 'lucide-react';
 import { exportarMultasPDF, exportarMultasExcel } from '../utils/exportUtils';
+
+const thStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
+
+const tdStyle = {
+  verticalAlign: 'middle',
+  padding: '12px 16px',
+};
 
 const sectionTitleStyle = {
   fontSize: '0.78rem',
@@ -39,6 +52,16 @@ const fieldLabelStyle = {
   marginBottom: '4px',
   fontSize: '0.82rem',
   color: '#cbd5e1',
+};
+
+const extrairDataIso = (valor) => {
+  if (!valor) return '';
+  const str = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 };
 
 export default function Multas() {
@@ -64,7 +87,12 @@ export default function Multas() {
   const [multas, setMultas] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [motoristas, setMotoristas] = useState([]);
+
   const [busca, setBusca] = useState('');
+  const [filtroStatus, setFiltroStatus] = useState('TODOS');
+  const [dataInicio, setDataInicio] = useState('');
+  const [dataFim, setDataFim] = useState('');
+
   const [showModal, setShowModal] = useState(false);
   const [showDetalhesModal, setShowDetalhesModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -127,14 +155,14 @@ export default function Multas() {
     setVeiculoId(m.veiculo_id);
     setMotoristaId(m.motorista_id || '');
     setAutoInfracao(m.auto_infracao || '');
-    setDataInfracao(m.data_infracao ? m.data_infracao.split('T')[0] : '');
+    setDataInfracao(extrairDataIso(m.data_infracao));
     setHoraInfracao(m.hora_infracao || '');
     setLocalizacao(m.localizacao || '');
     setDescricaoInfracao(m.descricao_infracao || '');
     setValor(m.valor || '');
     setPontos(m.pontos || '');
     setStatus(m.status || 'PENDENTE');
-    setVencimento(m.vencimento ? m.vencimento.split('T')[0] : '');
+    setVencimento(extrairDataIso(m.vencimento));
     setShowModal(true);
   };
 
@@ -187,7 +215,7 @@ export default function Multas() {
   };
 
   const multasFiltradas = useMemo(() => {
-    const termo = busca.toLowerCase();
+    const termo = busca.toLowerCase().trim();
 
     return multas.filter((m) => {
       if (nivelLogado === 'MOTORISTA' && usuarioLogado?.id) {
@@ -196,87 +224,288 @@ export default function Multas() {
         }
       }
 
-      const placa = m.veiculo_placa || '';
-      const auto = m.auto_infracao || '';
-      const motorista = m.motorista_nome || '';
+      const placa = String(m.veiculo_placa || '').toLowerCase();
+      const modelo = String(m.veiculo_modelo || '').toLowerCase();
+      const auto = String(m.auto_infracao || '').toLowerCase();
+      const motorista = String(m.motorista_nome || '').toLowerCase();
+      const st = String(m.status || 'PENDENTE')
+        .toUpperCase()
+        .trim();
+      const dataIso = extrairDataIso(m.data_infracao);
+
+      const combinaTexto =
+        !termo ||
+        placa.includes(termo) ||
+        modelo.includes(termo) ||
+        auto.includes(termo) ||
+        motorista.includes(termo);
+
+      const combinaStatus = filtroStatus === 'TODOS' || st === filtroStatus;
+      const combinaDataInicio =
+        !dataInicio || (dataIso && dataIso >= dataInicio);
+      const combinaDataFim = !dataFim || (dataIso && dataIso <= dataFim);
+
       return (
-        placa.toLowerCase().includes(termo) ||
-        auto.toLowerCase().includes(termo) ||
-        motorista.toLowerCase().includes(termo)
+        combinaTexto && combinaStatus && combinaDataInicio && combinaDataFim
       );
     });
-  }, [multas, busca, nivelLogado, usuarioLogado]);
+  }, [
+    multas,
+    busca,
+    filtroStatus,
+    dataInicio,
+    dataFim,
+    nivelLogado,
+    usuarioLogado,
+  ]);
+
+  const temFiltroAtivo = Boolean(
+    busca.trim() || filtroStatus !== 'TODOS' || dataInicio || dataFim,
+  );
+
+  const limparFiltros = () => {
+    setBusca('');
+    setFiltroStatus('TODOS');
+    setDataInicio('');
+    setDataFim('');
+  };
 
   return (
     <>
-      <div className="page-header">
-        <h1 className="page-title" style={{ margin: 0 }}>
+      <style>{`
+        .header-actions-container {
+          display: flex;
+          gap: 10px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+
+        .filter-card {
+          background-color: #1e293b;
+          border-radius: 8px;
+          padding: 16px;
+          margin-bottom: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+          gap: 12px;
+        }
+
+        input[type="date"] {
+          color-scheme: dark;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(1) brightness(1.1);
+          opacity: 0.9;
+          cursor: pointer;
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator:hover {
+          opacity: 1;
+        }
+      `}</style>
+
+      <div className="page-header" style={{ marginBottom: '16px' }}>
+        <h1
+          className="page-title"
+          style={{
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <AlertOctagon size={24} />
           Gestão de Multas e Infrações
         </h1>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div className="header-actions-container">
           <button
-            className="btn-secondary btn-export-excel"
+            type="button"
+            className="btn-secondary"
             onClick={() => exportarMultasExcel(multasFiltradas)}
+            disabled={multasFiltradas.length === 0}
             title="Exportar Filtrados para Excel"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#166534',
+              color: '#fff',
+            }}
           >
             <FileSpreadsheet size={18} />
             Excel
           </button>
 
           <button
-            className="btn-secondary btn-export-pdf"
+            type="button"
+            className="btn-secondary"
             onClick={() => exportarMultasPDF(multasFiltradas)}
+            disabled={multasFiltradas.length === 0}
             title="Exportar Filtrados para PDF"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#991b1b',
+              color: '#fff',
+            }}
           >
             <FileText size={18} /> PDF
           </button>
 
-          <button className="btn-primary" onClick={handleOpenModalNovo}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleOpenModalNovo}
+          >
             <Plus size={18} /> Nova Multa
           </button>
         </div>
       </div>
 
-      {/* BARRA DE BUSCA */}
-      <div
-        style={{
-          marginBottom: '16px',
-          position: 'relative',
-          maxWidth: '360px',
-        }}
-      >
-        <Search
-          size={18}
-          style={{
-            position: 'absolute',
-            left: '12px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            color: '#94a3b8',
-          }}
-        />
-        <input
-          className="input-control"
-          style={{ paddingLeft: '38px' }}
-          placeholder="Buscar por placa, auto ou motorista..."
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
+      {/* BARRA DE FILTROS NO PADRÃO DO SISTEMA */}
+      <div className="filter-card">
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-busca-multa"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Search size={14} /> Pesquisa
+          </label>
+          <input
+            id="filtro-busca-multa"
+            className="input-control"
+            placeholder="Placa, auto ou motorista..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-status-multa"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Filter size={14} /> Status
+          </label>
+          <select
+            id="filtro-status-multa"
+            className="input-control"
+            value={filtroStatus}
+            onChange={(e) => setFiltroStatus(e.target.value)}
+          >
+            <option value="TODOS">Todos os Status</option>
+            <option value="PENDENTE">Pendente</option>
+            <option value="PAGA">Paga</option>
+            <option value="RECURSO">Em Recurso</option>
+          </select>
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-multa-data-inicio"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Calendar size={14} /> Data Inicial
+          </label>
+          <input
+            id="filtro-multa-data-inicio"
+            type="date"
+            className="input-control"
+            value={dataInicio}
+            max={dataFim || undefined}
+            onChange={(e) => setDataInicio(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group" style={{ margin: 0 }}>
+          <label
+            htmlFor="filtro-multa-data-fim"
+            className="form-label"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.8rem',
+              color: '#ffffff',
+            }}
+          >
+            <Calendar size={14} /> Data Final
+          </label>
+          <input
+            id="filtro-multa-data-fim"
+            type="date"
+            className="input-control"
+            value={dataFim}
+            min={dataInicio || undefined}
+            onChange={(e) => setDataFim(e.target.value)}
+          />
+        </div>
       </div>
+
+      {temFiltroAtivo && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginBottom: '12px',
+          }}
+        >
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={limparFiltros}
+            style={{ padding: '6px 12px' }}
+          >
+            <RotateCcw size={15} /> Limpar Filtros
+          </button>
+        </div>
+      )}
 
       {/* TABELA */}
       <div className="table-container">
         <table className="custom-table">
           <thead>
             <tr>
-              <th>Data</th>
-              <th>Auto / Infração</th>
-              <th>Veículo</th>
-              <th>Motorista</th>
-              <th>Valor</th>
-              <th>Pontos</th>
-              <th>Status</th>
-              <th style={{ textAlign: 'center' }}>Ações</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>DATA</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>AUTO / INFRAÇÃO</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>VEÍCULO</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>MOTORISTA</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>VALOR</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>PONTOS</th>
+              <th style={{ ...thStyle, textAlign: 'center' }}>STATUS</th>
+              <th
+                style={{
+                  ...thStyle,
+                  textAlign: 'center',
+                  width: '140px',
+                }}
+              >
+                AÇÕES
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -295,29 +524,79 @@ export default function Multas() {
 
                 return (
                   <tr key={m.id}>
-                    <td data-label="Data">{dataFormatada}</td>
-                    <td data-label="Auto" style={{ fontWeight: 'bold' }}>
+                    <td
+                      data-label="Data"
+                      style={{ ...tdStyle, whiteSpace: 'nowrap' }}
+                    >
+                      {dataFormatada}
+                    </td>
+                    <td
+                      data-label="Auto"
+                      style={{
+                        ...tdStyle,
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {m.auto_infracao}
                     </td>
-                    <td data-label="Veículo" style={{ color: '#60a5fa' }}>
-                      {m.veiculo_placa}{' '}
-                      <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+                    <td
+                      data-label="Veículo"
+                      style={{
+                        ...tdStyle,
+                        color: '#60a5fa',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {String(m.veiculo_placa || '').toUpperCase()}{' '}
+                      <span
+                        style={{
+                          fontSize: '0.8rem',
+                          color: '#94a3b8',
+                          fontWeight: 400,
+                        }}
+                      >
                         ({m.veiculo_modelo})
                       </span>
                     </td>
-                    <td data-label="Motorista">
+                    <td data-label="Motorista" style={tdStyle}>
                       {m.motorista_nome || (
                         <span style={{ color: '#94a3b8' }}>Não informado</span>
                       )}
                     </td>
                     <td
                       data-label="Valor"
-                      style={{ fontWeight: 'bold', color: '#f87171' }}
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'right',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums',
+                        fontWeight: 700,
+                        color: '#f87171',
+                      }}
                     >
                       {valorFormatado}
                     </td>
-                    <td data-label="Pontos">{m.pontos} pts</td>
-                    <td data-label="Status">
+                    <td
+                      data-label="Pontos"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'right',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {m.pontos} pts
+                    </td>
+                    <td
+                      data-label="Status"
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {m.status === 'PAGA' && (
                         <span
                           className="status-badge"
@@ -361,9 +640,20 @@ export default function Multas() {
                         </span>
                       )}
                     </td>
-                    <td data-label="Ações" style={{ textAlign: 'center' }}>
-                      <div style={{ display: 'inline-flex', gap: '8px' }}>
+                    <td
+                      data-label="Ações"
+                      style={{ ...tdStyle, textAlign: 'center' }}
+                    >
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '12px',
+                        }}
+                      >
                         <button
+                          type="button"
                           onClick={() => {
                             setSelectedMulta(m);
                             setShowDetalhesModal(true);
@@ -376,6 +666,7 @@ export default function Multas() {
                         {ehGestao && (
                           <>
                             <button
+                              type="button"
                               onClick={() => handleOpenModalEditar(m)}
                               className="btn-icon-secondary"
                               title="Editar Multa"
@@ -383,6 +674,7 @@ export default function Multas() {
                               <Edit size={18} />
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleDelete(m.id)}
                               className="btn-icon-danger"
                               title="Excluir Multa"
@@ -400,9 +692,9 @@ export default function Multas() {
               <tr>
                 <td
                   colSpan="8"
-                  style={{ textAlign: 'center', padding: '24px' }}
+                  style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
                 >
-                  Nenhuma multa registrada.
+                  Nenhuma multa encontrada para os filtros selecionados.
                 </td>
               </tr>
             )}
@@ -423,7 +715,11 @@ export default function Multas() {
                 <AlertOctagon size={22} style={{ marginRight: '8px' }} />
                 {editingId ? 'Editar Multa' : 'Nova Multa'}
               </h2>
-              <button className="btn-close" onClick={() => setShowModal(false)}>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setShowModal(false)}
+              >
                 <X size={20} />
               </button>
             </div>
@@ -434,7 +730,9 @@ export default function Multas() {
             >
               {/* 1. IDENTIFICAÇÃO E RESPONSÁVEIS */}
               <div>
-                <div style={sectionTitleStyle}>Identificação e Responsáveis</div>
+                <div style={sectionTitleStyle}>
+                  Identificação e Responsáveis
+                </div>
                 <div
                   style={{
                     display: 'grid',
@@ -643,6 +941,7 @@ export default function Multas() {
             <div className="modal-header">
               <h2>Detalhes da Multa #{selectedMulta.auto_infracao}</h2>
               <button
+                type="button"
                 className="btn-close"
                 onClick={() => setShowDetalhesModal(false)}
               >
@@ -710,6 +1009,7 @@ export default function Multas() {
             </div>
             <div className="modal-actions" style={{ marginTop: '20px' }}>
               <button
+                type="button"
                 className="btn-secondary"
                 onClick={() => setShowDetalhesModal(false)}
               >
@@ -722,4 +1022,3 @@ export default function Multas() {
     </>
   );
 }
- 

@@ -183,3 +183,11 @@
   }
 }
 
+.table-container {
+  overflow-x: auto;
+}
+
+.custom-table {
+  width: 100%;
+  table-layout: auto;
+}

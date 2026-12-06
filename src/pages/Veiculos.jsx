@@ -5,6 +5,7 @@ import {
   updateVeiculo,
   deleteVeiculo,
 } from '../services/veiculoService';
+import { adicionarLogoCabecalhoPdf } from '../utils/pdfLogo';
 import {
   Trash2,
   Pencil,
@@ -13,13 +14,13 @@ import {
   FileSpreadsheet,
   FileText,
   Search,
+  Truck,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import {
-  exportarVeiculosExcel,
-  exportarVeiculosPDF,
-} from '../utils/exportUtils';
+import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const TIPOS_COMBUSTIVEL = [
   'GASOLINA COMUM',
@@ -48,6 +49,26 @@ const labelStyle = {
   marginBottom: '4px',
   color: '#cbd5e1',
   fontSize: '0.875rem',
+};
+
+const formatarStatusLabel = (statusValue) => {
+  const val = statusValue
+    ? String(statusValue).trim().toUpperCase()
+    : 'DISPONIVEL';
+
+  if (val.includes('USO') || val.includes('OCUP')) return 'EM USO';
+  if (val.includes('MANUTEN')) return 'MANUTENÇÃO';
+  if (val.includes('INATIV') || val.includes('DESATIV')) return 'INATIVO';
+  return 'DISPONÍVEL';
+};
+
+const formatarEmissaoCompleta = (data = new Date()) => {
+  const dataStr = data.toLocaleDateString('pt-BR');
+  const horaStr = data.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${dataStr} às ${horaStr}`;
 };
 
 export default function Veiculos() {
@@ -125,6 +146,227 @@ export default function Veiculos() {
     const inicio = (paginaAtual - 1) * itensPorPagina;
     return veiculosFiltrados.slice(inicio, inicio + itensPorPagina);
   }, [veiculosFiltrados, paginaAtual]);
+
+  const colunasExportacao = useMemo(
+    () => [
+      {
+        header: 'PLACA',
+        align: 'left',
+        destaquePlaca: true,
+        accessor: (v) => String(v.placa || '-').toUpperCase(),
+      },
+      {
+        header: 'MARCA',
+        align: 'left',
+        accessor: (v) => String(v.marca || '-').trim() || '-',
+      },
+      {
+        header: 'MODELO',
+        align: 'left',
+        accessor: (v) => String(v.modelo || '-').trim() || '-',
+      },
+      {
+        header: 'TIPO',
+        align: 'left',
+        accessor: (v) => String(v.tipo_veiculo || '-').replace(/_/g, ' '),
+      },
+      {
+        header: 'STATUS',
+        align: 'center',
+        accessor: (v) => formatarStatusLabel(v.status),
+      },
+      {
+        header: 'ANO CRLV',
+        align: 'center',
+        accessor: (v) => (v.ano_crlv ? String(v.ano_crlv) : '-'),
+      },
+      {
+        header: 'KM ATUAL',
+        align: 'right',
+        accessor: (v) =>
+          `${Number(v.km_atual || 0).toLocaleString('pt-BR')} km`,
+      },
+      {
+        header: 'ANO',
+        align: 'center',
+        accessor: (v) => (v.ano ? String(v.ano) : '-'),
+      },
+      {
+        header: 'COR',
+        align: 'left',
+        accessor: (v) => String(v.cor || '-').trim() || '-',
+      },
+    ],
+    [],
+  );
+
+  const montarSubtituloFiltros = (incluirEmissao = true) => {
+    const partes = [];
+    if (incluirEmissao) {
+      partes.push(`Emitido em: ${new Date().toLocaleString('pt-BR')}`);
+    }
+    if (busca.trim()) {
+      partes.push(`Busca: "${busca.trim()}"`);
+    }
+    if (filtroStatus !== 'TODOS') {
+      partes.push(`Status: ${formatarStatusLabel(filtroStatus)}`);
+    }
+    return partes.join(' | ');
+  };
+
+  const handleExportarExcel = () => {
+    if (!veiculosFiltrados.length) return;
+
+    const tituloCompleto =
+      'Sistema Gestão de Frotas - Relatório: Cadastro de Veículos';
+    const subtitulo = montarSubtituloFiltros(true);
+    const headers = colunasExportacao.map((c) => c.header);
+
+    const linhasDados = veiculosFiltrados.map((v) =>
+      colunasExportacao.map((col) => col.accessor(v)),
+    );
+
+    const matriz = [[tituloCompleto], [subtitulo], [], headers, ...linhasDados];
+
+    const ws = XLSX.utils.aoa_to_sheet(matriz);
+
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(headers.length - 1, 0) } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: Math.max(headers.length - 1, 0) } },
+    ];
+
+    ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length + 6, 16) }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Veiculos');
+    XLSX.writeFile(wb, 'relatorio_veiculos.xlsx');
+  };
+
+  const handleExportarPDF = async () => {
+    if (!veiculosFiltrados.length) return;
+
+    try {
+      const doc = new jsPDF({ orientation: 'landscape' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const emitidoEm = formatarEmissaoCompleta(new Date());
+
+      const { textX, logoBottomY } = await adicionarLogoCabecalhoPdf(doc, {
+        src: '/logo-frota.png',
+        x: 14,
+        y: 8,
+        maxHeight: 26,
+        maxWidth: 38,
+        gap: 7,
+      });
+
+      const headerStartX = textX > 14 ? textX : 14;
+      const subtituloFiltros = montarSubtituloFiltros(false);
+
+      // Tons de cinza no cabeçalho, subtítulo, tabela e rodapé
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(17);
+      doc.setTextColor(31, 41, 55);
+      doc.text('Sistema Gestão de Frotas', headerStartX, 15.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      doc.setTextColor(75, 85, 99);
+      doc.text('Relatório: Cadastro de Veículos', headerStartX, 22.5);
+
+      let textoY = 28.5;
+      if (subtituloFiltros) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(107, 114, 128);
+        doc.text(subtituloFiltros, headerStartX, 28.5);
+        textoY = 34.5;
+      }
+
+      const body = veiculosFiltrados.map((v) =>
+        colunasExportacao.map((c) => c.accessor(v)),
+      );
+
+      const startY = Math.max(textoY, logoBottomY + 5);
+
+      autoTable(doc, {
+        head: [colunasExportacao.map((c) => c.header)],
+        body,
+        startY,
+        margin: { left: 14, right: 14, bottom: 20 },
+        theme: 'grid',
+        styles: {
+          fontSize: 8,
+          cellPadding: { top: 3.5, right: 4, bottom: 3.5, left: 4 },
+          textColor: [31, 41, 55],
+          lineColor: [209, 213, 219],
+          lineWidth: 0.2,
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: [55, 65, 81],
+          textColor: [249, 250, 251],
+          fontStyle: 'bold',
+          halign: 'left',
+        },
+        alternateRowStyles: {
+          fillColor: [249, 250, 251],
+        },
+        didParseCell: (data) => {
+          const col = colunasExportacao[data.column.index];
+          if (!col) return;
+
+          if (data.section === 'head') {
+            data.cell.styles.halign = col.align || 'left';
+            data.cell.styles.cellPadding = {
+              top: 4,
+              right: 4,
+              bottom: 4,
+              left: 4,
+            };
+            return;
+          }
+
+          if (data.section === 'body') {
+            data.cell.styles.halign = col.align || 'left';
+            if (col.destaquePlaca) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.textColor = [55, 65, 81];
+            }
+          }
+        },
+      });
+
+      const totalPaginas = doc.getNumberOfPages();
+      for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
+        doc.setPage(pagina);
+        const footerY = pageHeight - 10;
+
+        doc.setDrawColor(209, 213, 219);
+        doc.setLineWidth(0.3);
+        doc.line(14, footerY - 4, pageWidth - 14, footerY - 4);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(55, 65, 81);
+        doc.text('Sistema Gestão de Frotas', 14, footerY);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(107, 114, 128);
+        doc.text(
+          `Página ${pagina} de ${totalPaginas}  |  Emitido em ${emitidoEm}`,
+          pageWidth - 14,
+          footerY,
+          { align: 'right' },
+        );
+      }
+
+      doc.save('relatorio_veiculos.pdf');
+    } catch (err) {
+      console.error('Erro ao exportar PDF de veículos:', err);
+      alert('Erro ao gerar o PDF.');
+    }
+  };
 
   const handleOpenModalNovo = () => {
     setEditingId(null);
@@ -223,45 +465,83 @@ export default function Veiculos() {
       ? statusValue.toString().trim().toUpperCase()
       : 'DISPONIVEL';
 
+    const badgeStyle = {
+      display: 'inline-block',
+      minWidth: '112px',
+      textAlign: 'center',
+    };
+
     if (val.includes('USO') || val.includes('OCUP')) {
-      return <span className="status-badge status-em-uso">EM USO</span>;
+      return (
+        <span className="status-badge status-em-uso" style={badgeStyle}>
+          EM USO
+        </span>
+      );
     }
     if (val.includes('MANUTEN')) {
-      return <span className="status-badge status-manutencao">MANUTENÇÃO</span>;
+      return (
+        <span className="status-badge status-manutencao" style={badgeStyle}>
+          MANUTENÇÃO
+        </span>
+      );
     }
     if (val.includes('INATIV') || val.includes('DESATIV')) {
-      return <span className="status-badge status-inativo">INATIVO</span>;
+      return (
+        <span className="status-badge status-inativo" style={badgeStyle}>
+          INATIVO
+        </span>
+      );
     }
 
-    return <span className="status-badge status-disponivel">DISPONÍVEL</span>;
+    return (
+      <span className="status-badge status-disponivel" style={badgeStyle}>
+        DISPONÍVEL
+      </span>
+    );
   };
 
   return (
     <>
-      <div className="page-header">
-        <h1 className="page-title" style={{ margin: 0 }}>
+      <div className="page-header" style={{ marginBottom: '16px' }}>
+        <h1
+          className="page-title"
+          style={{
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <Truck size={24} />
           Gestão de Veículos
         </h1>
 
         <div style={{ display: 'flex', gap: '10px' }}>
-          {/* Exporta apenas os veículos filtrados */}
           <button
+            type="button"
             className="btn-secondary btn-export-excel"
-            onClick={() => exportarVeiculosExcel(veiculosFiltrados)}
+            onClick={handleExportarExcel}
+            disabled={veiculosFiltrados.length === 0}
             title="Exportar Filtrados para Excel"
           >
             <FileSpreadsheet size={18} /> Excel
           </button>
 
           <button
+            type="button"
             className="btn-secondary btn-export-pdf"
-            onClick={() => exportarVeiculosPDF(veiculosFiltrados)}
+            onClick={handleExportarPDF}
+            disabled={veiculosFiltrados.length === 0}
             title="Exportar Filtrados para PDF"
           >
             <FileText size={18} /> PDF
           </button>
 
-          <button className="btn-primary" onClick={handleOpenModalNovo}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleOpenModalNovo}
+          >
             <Plus size={18} /> Novo Veículo
           </button>
         </div>
@@ -315,16 +595,54 @@ export default function Veiculos() {
         <table className="custom-table">
           <thead>
             <tr>
-              <th>Placa</th>
-              <th>Modelo</th>
-              <th>Tipo</th>
-              <th>Status</th>
-              <th>Ano CRLV</th>
-              <th>KM Atual</th>
-              <th>Marca</th>
-              <th>Ano</th>
-              <th>Cor</th>
-              <th style={{ textAlign: 'center' }}>Ações</th>
+              <th style={{ textAlign: 'left', verticalAlign: 'middle' }}>
+                PLACA
+              </th>
+              <th style={{ textAlign: 'left', verticalAlign: 'middle' }}>
+                MODELO
+              </th>
+              <th style={{ textAlign: 'left', verticalAlign: 'middle' }}>
+                TIPO
+              </th>
+              <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>
+                STATUS
+              </th>
+              <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>
+                ANO CRLV
+              </th>
+              <th
+                style={{
+                  textAlign: 'right',
+                  verticalAlign: 'middle',
+                  paddingRight: '28px',
+                }}
+              >
+                KM ATUAL
+              </th>
+              <th
+                style={{
+                  textAlign: 'left',
+                  verticalAlign: 'middle',
+                  paddingLeft: '28px',
+                }}
+              >
+                MARCA
+              </th>
+              <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>
+                ANO
+              </th>
+              <th style={{ textAlign: 'left', verticalAlign: 'middle' }}>
+                COR
+              </th>
+              <th
+                style={{
+                  textAlign: 'center',
+                  verticalAlign: 'middle',
+                  width: '110px',
+                }}
+              >
+                AÇÕES
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -337,18 +655,44 @@ export default function Veiculos() {
                   <tr key={v.id}>
                     <td
                       data-label="Placa"
-                      style={{ fontWeight: 'bold', color: '#60a5fa' }}
+                      style={{
+                        fontWeight: 'bold',
+                        color: '#60a5fa',
+                        textAlign: 'left',
+                        verticalAlign: 'middle',
+                        whiteSpace: 'nowrap',
+                      }}
                     >
                       {v.placa}
                     </td>
-                    <td data-label="Modelo">{v.modelo}</td>
-                    <td data-label="Tipo">{v.tipo_veiculo || '-'}</td>
-                    <td data-label="Status">{renderStatusBadge(v.status)}</td>
+                    <td
+                      data-label="Modelo"
+                      style={{ textAlign: 'left', verticalAlign: 'middle' }}
+                    >
+                      {v.modelo}
+                    </td>
+                    <td
+                      data-label="Tipo"
+                      style={{ textAlign: 'left', verticalAlign: 'middle' }}
+                    >
+                      {v.tipo_veiculo || '-'}
+                    </td>
+                    <td
+                      data-label="Status"
+                      style={{
+                        textAlign: 'center',
+                        verticalAlign: 'middle',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {renderStatusBadge(v.status)}
+                    </td>
                     <td
                       data-label="Ano CRLV"
                       style={{
-                        textAlign: 'left',
+                        textAlign: 'center',
                         verticalAlign: 'middle',
+                        whiteSpace: 'nowrap',
                         color: crlvAtrasado ? '#f87171' : 'inherit',
                         fontWeight: crlvAtrasado ? 600 : 'normal',
                       }}
@@ -357,15 +701,54 @@ export default function Veiculos() {
                     </td>
                     <td
                       data-label="KM Atual"
-                      style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}
+                      style={{
+                        textAlign: 'right',
+                        verticalAlign: 'middle',
+                        whiteSpace: 'nowrap',
+                        fontVariantNumeric: 'tabular-nums',
+                        paddingRight: '28px',
+                      }}
                     >
                       {Number(v.km_atual || 0).toLocaleString('pt-BR')} km
                     </td>
-                    <td data-label="Marca">{v.marca || '-'}</td>
-                    <td data-label="Ano">{v.ano || '-'}</td>
-                    <td data-label="Cor">{v.cor || '-'}</td>
-                    <td data-label="Ações" style={{ textAlign: 'center' }}>
-                      <div style={{ display: 'inline-flex', gap: '8px' }}>
+                    <td
+                      data-label="Marca"
+                      style={{
+                        textAlign: 'left',
+                        verticalAlign: 'middle',
+                        paddingLeft: '28px',
+                      }}
+                    >
+                      {v.marca || '-'}
+                    </td>
+                    <td
+                      data-label="Ano"
+                      style={{
+                        textAlign: 'center',
+                        verticalAlign: 'middle',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {v.ano || '-'}
+                    </td>
+                    <td
+                      data-label="Cor"
+                      style={{ textAlign: 'left', verticalAlign: 'middle' }}
+                    >
+                      {v.cor || '-'}
+                    </td>
+                    <td
+                      data-label="Ações"
+                      style={{ textAlign: 'center', verticalAlign: 'middle' }}
+                    >
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                        }}
+                      >
                         <button
                           onClick={() => handleEdit(v)}
                           className="btn-icon-primary"
@@ -399,7 +782,7 @@ export default function Veiculos() {
         </table>
       </div>
 
-      {/* CONTROLES DE PAGINAÇÃO (Aparecem se houver registros) */}
+      {/* CONTROLES DE PAGINAÇÃO */}
       {veiculosFiltrados.length > 0 && (
         <div
           style={{
@@ -573,6 +956,7 @@ export default function Veiculos() {
                   <option value="Caminhonete">Caminhonete</option>
                   <option value="Caminhão">Caminhão</option>
                   <option value="Van">Van</option>
+                  <option value="Ônibus">Ônibus</option>
                   <option value="Outro">Outro</option>
                 </select>
               </div>

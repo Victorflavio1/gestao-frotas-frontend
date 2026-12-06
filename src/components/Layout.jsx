@@ -15,7 +15,7 @@ import {
   FileBarChart2,
   UserPlus,
 } from 'lucide-react';
-import './Layout.css'; // Importação das regras de CSS e Responsividade
+import './Layout.css';
 
 export default function Layout({ children }) {
   const navigate = useNavigate();
@@ -44,11 +44,20 @@ export default function Layout({ children }) {
     <div className="layout-container">
       {/* Sidebar */}
       <aside className="layout-sidebar">
-        <div>
-          <h2 className="sidebar-title">🚚 Gestão de Frotas</h2>
-          <nav className="sidebar-nav">
+        <div className="sidebar-top">
+          <div className="sidebar-brand">
+            <img
+              src="/android-chrome-192x192.png"
+              alt="Logo Sistema Gestão de Frotas"
+              className="sidebar-logo"
+            />
+            <h2 className="sidebar-title">Sistema Gestão de Frotas</h2>
+          </div>
+
+          <nav className="sidebar-nav" aria-label="Menu principal">
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/dashboard')}
                 className="nav-btn"
                 style={{
@@ -56,12 +65,13 @@ export default function Layout({ children }) {
                     location.pathname === '/dashboard' ? '#2563eb' : '#334155',
                 }}
               >
-                <LayoutDashboard size={18} /> Dashboard
+                <LayoutDashboard size={17} /> Dashboard
               </button>
             )}
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/veiculos')}
                 className="nav-btn"
                 style={{
@@ -69,11 +79,12 @@ export default function Layout({ children }) {
                     location.pathname === '/veiculos' ? '#2563eb' : '#334155',
                 }}
               >
-                <Truck size={18} /> Veículos
+                <Truck size={17} /> Veículos
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => navigate('/checklists')}
               className="nav-btn"
               style={{
@@ -81,10 +92,11 @@ export default function Layout({ children }) {
                   location.pathname === '/checklists' ? '#2563eb' : '#334155',
               }}
             >
-              <CheckSquare size={18} /> Checklists
+              <CheckSquare size={17} /> Checklists
             </button>
 
             <button
+              type="button"
               onClick={() => navigate('/abastecimentos')}
               className="nav-btn"
               style={{
@@ -94,11 +106,12 @@ export default function Layout({ children }) {
                     : '#334155',
               }}
             >
-              <Fuel size={18} /> Abastecimentos
+              <Fuel size={17} /> Abastecimentos
             </button>
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/motoristas')}
                 className="nav-btn"
                 style={{
@@ -106,11 +119,12 @@ export default function Layout({ children }) {
                     location.pathname === '/motoristas' ? '#2563eb' : '#334155',
                 }}
               >
-                <Users size={18} /> Motoristas
+                <Users size={17} /> Motoristas
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => navigate('/manutencoes')}
               className="nav-btn"
               style={{
@@ -118,10 +132,11 @@ export default function Layout({ children }) {
                   location.pathname === '/manutencoes' ? '#2563eb' : '#334155',
               }}
             >
-              <Wrench size={18} /> Manutenções
+              <Wrench size={17} /> Manutenções
             </button>
 
             <button
+              type="button"
               onClick={() => navigate('/avarias')}
               className="nav-btn"
               style={{
@@ -129,11 +144,12 @@ export default function Layout({ children }) {
                   location.pathname === '/avarias' ? '#2563eb' : '#334155',
               }}
             >
-              <AlertTriangle size={18} /> Avarias
+              <AlertTriangle size={17} /> Avarias
             </button>
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/pneus')}
                 className="nav-btn"
                 style={{
@@ -141,12 +157,13 @@ export default function Layout({ children }) {
                     location.pathname === '/pneus' ? '#2563eb' : '#334155',
                 }}
               >
-                <Disc size={18} /> Pneus
+                <Disc size={17} /> Pneus
               </button>
             )}
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/multas')}
                 className="nav-btn"
                 style={{
@@ -154,12 +171,13 @@ export default function Layout({ children }) {
                     location.pathname === '/multas' ? '#2563eb' : '#334155',
                 }}
               >
-                <AlertOctagon size={18} /> Multas
+                <AlertOctagon size={17} /> Multas
               </button>
             )}
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/documentos')}
                 className="nav-btn"
                 style={{
@@ -167,12 +185,13 @@ export default function Layout({ children }) {
                     location.pathname === '/documentos' ? '#2563eb' : '#334155',
                 }}
               >
-                <FileText size={18} /> Documentos
+                <FileText size={17} /> Documentos
               </button>
             )}
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/relatorios')}
                 className="nav-btn"
                 style={{
@@ -180,12 +199,13 @@ export default function Layout({ children }) {
                     location.pathname === '/relatorios' ? '#2563eb' : '#334155',
                 }}
               >
-                <FileBarChart2 size={18} /> Relatórios
+                <FileBarChart2 size={17} /> Relatórios
               </button>
             )}
 
             {podeGerenciar && (
               <button
+                type="button"
                 onClick={() => navigate('/criar-usuario')}
                 className="nav-btn"
                 style={{
@@ -195,7 +215,7 @@ export default function Layout({ children }) {
                       : '#334155',
                 }}
               >
-                <UserPlus size={18} />
+                <UserPlus size={17} />
                 Usuários
               </button>
             )}
@@ -203,11 +223,12 @@ export default function Layout({ children }) {
         </div>
 
         <button
+          type="button"
           onClick={handleLogout}
-          className="nav-btn"
+          className="nav-btn logout-btn"
           style={{ backgroundColor: '#ef4444' }}
         >
-          <LogOut size={18} /> Sair
+          <LogOut size={17} /> Sair
         </button>
       </aside>
 

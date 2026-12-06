@@ -797,7 +797,7 @@ export default function Dashboard() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <AlertTriangle size={18} color="#38bdf8" />
+            <AlertTriangle size={18} color="#f59e0b" />
             <h3
               style={{
                 margin: 0,
@@ -806,7 +806,7 @@ export default function Dashboard() {
                 color: '#f8fafc',
               }}
             >
-              Alertas de Vida Útil de Pneus (Limite de KM)
+              Alertas de Vida Útil de Pneus
             </h3>
           </div>
           <span style={{ fontSize: '12px', color: '#94a3b8' }}>

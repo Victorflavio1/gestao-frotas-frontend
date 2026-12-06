@@ -30,7 +30,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* Rota Pública */}
-        <Route path="/login" element={<Login />} />
+        <Route path="/" element={<Login />} />
 
         {/* Rotas operacionais: MOTORISTA, GESTOR e ADMIN */}
         <Route
@@ -88,7 +88,7 @@ export default function App() {
         <Route
           path="/veiculos"
           element={
-            <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
+            <ProtectedRoute niveisPermitidos={TODOS_PERFIS}>
               <Layout>
                 <Veiculos />
               </Layout>

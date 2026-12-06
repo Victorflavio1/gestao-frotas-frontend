@@ -174,6 +174,7 @@ export default function Avarias() {
     .trim();
 
   const ehGestao = nivelLogado === 'GESTOR' || nivelLogado === 'ADMIN';
+  const podeExportar = ehGestao;
 
   const [avarias, setAvarias] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
@@ -368,10 +369,10 @@ export default function Avarias() {
 
   const temFiltroAtivo = Boolean(
     busca.trim() ||
-    filtroStatus !== 'TODOS' ||
-    filtroSeveridade !== 'TODAS' ||
-    dataInicio ||
-    dataFim,
+      filtroStatus !== 'TODOS' ||
+      filtroSeveridade !== 'TODAS' ||
+      dataInicio ||
+      dataFim,
   );
 
   const limparFiltros = () => {
@@ -465,7 +466,7 @@ export default function Avarias() {
   };
 
   const exportarExcel = () => {
-    if (avariasFiltradas.length === 0) return;
+    if (!podeExportar || avariasFiltradas.length === 0) return;
 
     const tituloCompleto =
       'Sistema Gestão de Frotas - Relatório: Controle de Avarias';
@@ -490,7 +491,7 @@ export default function Avarias() {
   };
 
   const exportarPDF = async () => {
-    if (avariasFiltradas.length === 0) return;
+    if (!podeExportar || avariasFiltradas.length === 0) return;
 
     try {
       const doc = new jsPDF({ orientation: 'landscape' });
@@ -510,7 +511,6 @@ export default function Avarias() {
       const headerStartX = textX > 14 ? textX : 14;
       const subtituloFiltros = montarSubtituloFiltros(false);
 
-      // Tons de cinza no cabeçalho, subtítulo, tabela e rodapé
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(17);
       doc.setTextColor(31, 41, 55);
@@ -757,39 +757,43 @@ export default function Avarias() {
         </h1>
 
         <div className="header-actions-container">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={exportarExcel}
-            disabled={avariasFiltradas.length === 0}
-            title="Exportar Filtrados para Excel"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#166534',
-              color: '#fff',
-            }}
-          >
-            <FileSpreadsheet size={18} /> Excel
-          </button>
+          {podeExportar && (
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={exportarExcel}
+                disabled={avariasFiltradas.length === 0}
+                title="Exportar Filtrados para Excel"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#166534',
+                  color: '#fff',
+                }}
+              >
+                <FileSpreadsheet size={18} /> Excel
+              </button>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={exportarPDF}
-            disabled={avariasFiltradas.length === 0}
-            title="Exportar Filtrados para PDF"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#991b1b',
-              color: '#fff',
-            }}
-          >
-            <FileText size={18} /> PDF
-          </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={exportarPDF}
+                disabled={avariasFiltradas.length === 0}
+                title="Exportar Filtrados para PDF"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#991b1b',
+                  color: '#fff',
+                }}
+              >
+                <FileText size={18} /> PDF
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -1390,3 +1394,5 @@ export default function Avarias() {
     </>
   );
 }
+  
+ 

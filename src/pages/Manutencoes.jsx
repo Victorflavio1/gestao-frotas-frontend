@@ -105,12 +105,17 @@ const extrairPlacaMarcaModelo = (item, veiculosLista = []) => {
   const veicMatch = veiculosLista.find(
     (v) =>
       (veiculoId != null && String(v.id) === String(veiculoId)) ||
-      (placaDireta && String(v.placa || '').trim().toUpperCase() === placaDireta),
+      (placaDireta &&
+        String(v.placa || '')
+          .trim()
+          .toUpperCase() === placaDireta),
   );
 
   const placa =
     placaDireta ||
-    String(veicMatch?.placa || '').trim().toUpperCase() ||
+    String(veicMatch?.placa || '')
+      .trim()
+      .toUpperCase() ||
     (veiculoId != null ? String(veiculoId) : '-');
 
   let marca = String(
@@ -168,6 +173,7 @@ export default function Manutencoes() {
 
   const podeGerenciarManutencao =
     nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
+  const podeExportar = podeGerenciarManutencao;
 
   const [manutencoes, setManutencoes] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
@@ -193,7 +199,8 @@ export default function Manutencoes() {
   const [oficina, setOficina] = useState('');
   const [valorMaoObra, setValorMaoObra] = useState('');
   const [valorPecas, setValorPecas] = useState('');
-  const [componentePreventivo, setComponentePreventivo] = useState('TROCA_DE_OLEO');
+  const [componentePreventivo, setComponentePreventivo] =
+    useState('TROCA_DE_OLEO');
   const [regimeUso, setRegimeUso] = useState('NORMAL');
   const [descricaoServico, setDescricaoServico] = useState('');
   const [proximaKm, setProximaKm] = useState('');
@@ -294,7 +301,9 @@ export default function Manutencoes() {
     setEditingId(m.id);
     setVeiculoId(m.veiculo_id);
     const opIdentificada = identificarComponenteManutencao(m);
-    const descLimpa = String(m.descricao_servico || '').replace(/^\[[^\]]+\]\s*/, '').trim();
+    const descLimpa = String(m.descricao_servico || '')
+      .replace(/^\[[^\]]+\]\s*/, '')
+      .trim();
     setTipoManutencao(m.tipo_manutencao);
     setStatus(m.status);
     setDataManutencao(extrairDataIso(m.data_manutencao));
@@ -325,7 +334,10 @@ export default function Manutencoes() {
       valor_pecas: Number(valorPecas) || 0,
       descricao_servico:
         String(tipoManutencao || '').toUpperCase() === 'PREVENTIVA'
-          ? formatarDescricaoComComponente(componentePreventivo, descricaoServico)
+          ? formatarDescricaoComComponente(
+              componentePreventivo,
+              descricaoServico,
+            )
           : descricaoServico,
       proxima_km: proximaKm ? Number(proximaKm) : null,
       proxima_data: proximaData || null,
@@ -392,7 +404,15 @@ export default function Manutencoes() {
         combinaDataFim
       );
     });
-  }, [manutencoes, veiculos, busca, filtroTipo, filtroStatus, dataInicio, dataFim]);
+  }, [
+    manutencoes,
+    veiculos,
+    busca,
+    filtroTipo,
+    filtroStatus,
+    dataInicio,
+    dataFim,
+  ]);
 
   const temFiltroAtivo = Boolean(
     busca.trim() ||
@@ -550,7 +570,7 @@ export default function Manutencoes() {
   };
 
   const handleExportarExcel = () => {
-    if (manutencoesFiltradas.length === 0) return;
+    if (!podeExportar || manutencoesFiltradas.length === 0) return;
 
     const tituloCompleto = podeGerenciarManutencao
       ? 'Sistema Gestão de Frotas - Relatório: Gestão de Manutenções'
@@ -595,7 +615,7 @@ export default function Manutencoes() {
   };
 
   const handleExportarPDF = async () => {
-    if (manutencoesFiltradas.length === 0) return;
+    if (!podeExportar || manutencoesFiltradas.length === 0) return;
 
     try {
       const doc = new jsPDF({ orientation: 'landscape' });
@@ -615,7 +635,6 @@ export default function Manutencoes() {
       const headerStartX = textX > 14 ? textX : 14;
       const subtituloFiltros = montarSubtituloFiltros(false);
 
-      // Tons de cinza no cabeçalho, subtítulo, tabela e rodapé
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(17);
       doc.setTextColor(31, 41, 55);
@@ -794,40 +813,44 @@ export default function Manutencoes() {
             : 'Manutenções (Consulta)'}
         </h1>
         <div className="header-actions-container">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleExportarExcel}
-            disabled={manutencoesFiltradas.length === 0}
-            title="Exportar Filtrados para Excel"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#166534',
-              color: '#fff',
-            }}
-          >
-            <FileSpreadsheet size={18} />
-            Excel
-          </button>
+          {podeExportar && (
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportarExcel}
+                disabled={manutencoesFiltradas.length === 0}
+                title="Exportar Filtrados para Excel"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#166534',
+                  color: '#fff',
+                }}
+              >
+                <FileSpreadsheet size={18} />
+                Excel
+              </button>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleExportarPDF}
-            disabled={manutencoesFiltradas.length === 0}
-            title="Exportar Filtrados para PDF"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#991b1b',
-              color: '#fff',
-            }}
-          >
-            <FileText size={18} /> PDF
-          </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportarPDF}
+                disabled={manutencoesFiltradas.length === 0}
+                title="Exportar Filtrados para PDF"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#991b1b',
+                  color: '#fff',
+                }}
+              >
+                <FileText size={18} /> PDF
+              </button>
+            </>
+          )}
 
           {podeGerenciarManutencao && (
             <button
@@ -1338,7 +1361,9 @@ export default function Manutencoes() {
                         }}
                       >
                         <option value="NORMAL">Uso Normal</option>
-                        <option value="SEVERO">Uso Severo / Estrada de Terra</option>
+                        <option value="SEVERO">
+                          Uso Severo / Estrada de Terra
+                        </option>
                       </select>
                     </div>
                   )}

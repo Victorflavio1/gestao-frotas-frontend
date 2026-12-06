@@ -161,6 +161,7 @@ export default function Abastecimentos() {
 
   const podeGerenciar = nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
   const podeExcluir = podeGerenciar;
+  const podeExportar = podeGerenciar;
 
   const carregarDados = async () => {
     try {
@@ -505,6 +506,7 @@ export default function Abastecimentos() {
   };
 
   const handleExportExcel = () => {
+    if (!podeExportar) return;
     if (abastecimentosFiltrados.length === 0) {
       alert('Nenhum dado disponível para exportar.');
       return;
@@ -552,6 +554,7 @@ export default function Abastecimentos() {
   };
 
   const handleExportPDF = async () => {
+    if (!podeExportar) return;
     if (abastecimentosFiltrados.length === 0) {
       alert('Nenhum dado disponível para exportar.');
       return;
@@ -575,7 +578,6 @@ export default function Abastecimentos() {
       const headerStartX = textX > 14 ? textX : 14;
       const subtituloFiltros = montarSubtituloFiltros(false);
 
-      // Tons de cinza no cabeçalho, subtítulo, tabela e rodapé
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(17);
       doc.setTextColor(31, 41, 55);
@@ -799,38 +801,42 @@ export default function Abastecimentos() {
           Gestão de Abastecimentos
         </h1>
         <div className="header-actions-container">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleExportExcel}
-            disabled={abastecimentosFiltrados.length === 0}
-            title="Exportar para Excel"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#166534',
-              color: '#fff',
-            }}
-          >
-            <FileSpreadsheet size={18} /> Excel
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleExportPDF}
-            disabled={abastecimentosFiltrados.length === 0}
-            title="Exportar para PDF"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#991b1b',
-              color: '#fff',
-            }}
-          >
-            <FileText size={18} /> PDF
-          </button>
+          {podeExportar && (
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportExcel}
+                disabled={abastecimentosFiltrados.length === 0}
+                title="Exportar para Excel"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#166534',
+                  color: '#fff',
+                }}
+              >
+                <FileSpreadsheet size={18} /> Excel
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportPDF}
+                disabled={abastecimentosFiltrados.length === 0}
+                title="Exportar para PDF"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#991b1b',
+                  color: '#fff',
+                }}
+              >
+                <FileText size={18} /> PDF
+              </button>
+            </>
+          )}
 
           <button
             type="button"

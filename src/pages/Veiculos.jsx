@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   X,
+  Eye,
   FileSpreadsheet,
   FileText,
   Search,
@@ -51,6 +52,24 @@ const labelStyle = {
   fontSize: '0.875rem',
 };
 
+const obterNivelAcesso = () => {
+  try {
+    const usuario = JSON.parse(localStorage.getItem('usuario') || '{}') || {};
+    return String(
+      localStorage.getItem('nivel_acesso') ||
+        usuario?.nivel_acesso ||
+        usuario?.nivel ||
+        'MOTORISTA',
+    )
+      .toUpperCase()
+      .trim();
+  } catch {
+    return String(localStorage.getItem('nivel_acesso') || 'MOTORISTA')
+      .toUpperCase()
+      .trim();
+  }
+};
+
 const formatarStatusLabel = (statusValue) => {
   const val = statusValue
     ? String(statusValue).trim().toUpperCase()
@@ -72,9 +91,14 @@ const formatarEmissaoCompleta = (data = new Date()) => {
 };
 
 export default function Veiculos() {
+  const nivelAcesso = useMemo(() => obterNivelAcesso(), []);
+  const podeGerenciar = nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
+  const podeExportar = podeGerenciar;
+
   const [veiculos, setVeiculos] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [veiculoVisualizando, setVeiculoVisualizando] = useState(null);
 
   // ESTADOS DE FILTRO
   const [busca, setBusca] = useState('');
@@ -215,7 +239,7 @@ export default function Veiculos() {
   };
 
   const handleExportarExcel = () => {
-    if (!veiculosFiltrados.length) return;
+    if (!podeExportar || !veiculosFiltrados.length) return;
 
     const tituloCompleto =
       'Sistema Gestão de Frotas - Relatório: Cadastro de Veículos';
@@ -243,7 +267,7 @@ export default function Veiculos() {
   };
 
   const handleExportarPDF = async () => {
-    if (!veiculosFiltrados.length) return;
+    if (!podeExportar || !veiculosFiltrados.length) return;
 
     try {
       const doc = new jsPDF({ orientation: 'landscape' });
@@ -263,7 +287,6 @@ export default function Veiculos() {
       const headerStartX = textX > 14 ? textX : 14;
       const subtituloFiltros = montarSubtituloFiltros(false);
 
-      // Tons de cinza no cabeçalho, subtítulo, tabela e rodapé
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(17);
       doc.setTextColor(31, 41, 55);
@@ -369,6 +392,7 @@ export default function Veiculos() {
   };
 
   const handleOpenModalNovo = () => {
+    if (!podeGerenciar) return;
     setEditingId(null);
     setPlaca('');
     setModelo('');
@@ -387,6 +411,7 @@ export default function Veiculos() {
   };
 
   const handleEdit = (veiculo) => {
+    if (!podeGerenciar) return;
     setEditingId(veiculo.id);
     setPlaca(veiculo.placa || '');
     setModelo(veiculo.modelo || '');
@@ -418,6 +443,7 @@ export default function Veiculos() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!podeGerenciar) return;
     const dadosVeiculo = {
       placa,
       modelo,
@@ -450,12 +476,18 @@ export default function Veiculos() {
   };
 
   const handleDelete = async (id) => {
+    if (!podeGerenciar) return;
     if (confirm('Deseja realmente remover este veículo?')) {
       try {
         await deleteVeiculo(id);
+        alert('Veículo removido com sucesso!');
         carregarVeiculos();
       } catch (err) {
-        alert('Erro ao excluir veículo.');
+        const msg =
+          err.response?.data?.mensagem ||
+          err.response?.data?.erro ||
+          'Não foi possível excluir o veículo. Verifique se existem registros vinculados a ele.';
+        alert(msg);
       }
     }
   };
@@ -513,37 +545,43 @@ export default function Veiculos() {
           }}
         >
           <Truck size={24} />
-          Gestão de Veículos
+          {podeGerenciar ? 'Gestão de Veículos' : 'Veículos (Consulta)'}
         </h1>
 
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button
-            type="button"
-            className="btn-secondary btn-export-excel"
-            onClick={handleExportarExcel}
-            disabled={veiculosFiltrados.length === 0}
-            title="Exportar Filtrados para Excel"
-          >
-            <FileSpreadsheet size={18} /> Excel
-          </button>
+          {podeExportar && (
+            <>
+              <button
+                type="button"
+                className="btn-secondary btn-export-excel"
+                onClick={handleExportarExcel}
+                disabled={veiculosFiltrados.length === 0}
+                title="Exportar Filtrados para Excel"
+              >
+                <FileSpreadsheet size={18} /> Excel
+              </button>
 
-          <button
-            type="button"
-            className="btn-secondary btn-export-pdf"
-            onClick={handleExportarPDF}
-            disabled={veiculosFiltrados.length === 0}
-            title="Exportar Filtrados para PDF"
-          >
-            <FileText size={18} /> PDF
-          </button>
+              <button
+                type="button"
+                className="btn-secondary btn-export-pdf"
+                onClick={handleExportarPDF}
+                disabled={veiculosFiltrados.length === 0}
+                title="Exportar Filtrados para PDF"
+              >
+                <FileText size={18} /> PDF
+              </button>
+            </>
+          )}
 
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={handleOpenModalNovo}
-          >
-            <Plus size={18} /> Novo Veículo
-          </button>
+          {podeGerenciar && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleOpenModalNovo}
+            >
+              <Plus size={18} /> Novo Veículo
+            </button>
+          )}
         </div>
       </div>
 
@@ -638,7 +676,7 @@ export default function Veiculos() {
                 style={{
                   textAlign: 'center',
                   verticalAlign: 'middle',
-                  width: '110px',
+                  width: podeGerenciar ? '120px' : '70px',
                 }}
               >
                 AÇÕES
@@ -750,19 +788,36 @@ export default function Veiculos() {
                         }}
                       >
                         <button
-                          onClick={() => handleEdit(v)}
-                          className="btn-icon-primary"
-                          title="Editar Veículo"
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setVeiculoVisualizando(v);
+                          }}
+                          className="btn-icon-secondary"
+                          title="Visualizar Todos os Dados"
                         >
-                          <Pencil size={18} />
+                          <Eye size={18} />
                         </button>
-                        <button
-                          onClick={() => handleDelete(v.id)}
-                          className="btn-icon-danger"
-                          title="Excluir Veículo"
-                        >
-                          <Trash2 size={18} />
-                        </button>
+                        {podeGerenciar && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(v)}
+                              className="btn-icon-primary"
+                              title="Editar Veículo"
+                            >
+                              <Pencil size={18} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(v.id)}
+                              className="btn-icon-danger"
+                              title="Excluir Veículo"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -833,8 +888,102 @@ export default function Veiculos() {
         </div>
       )}
 
+      {/* MODAL DE VISUALIZAÇÃO COMPLETA */}
+      {veiculoVisualizando && (
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 9999 }}
+          onClick={() => setVeiculoVisualizando(null)}
+        >
+          <div
+            className="modal-content"
+            style={{ maxWidth: '640px', position: 'relative', zIndex: 10000 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>Detalhes do Veículo — {veiculoVisualizando.placa}</h2>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setVeiculoVisualizando(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '12px',
+                fontSize: '0.9rem',
+              }}
+            >
+              <div>
+                <strong>Placa:</strong> {veiculoVisualizando.placa || '-'}
+              </div>
+              <div>
+                <strong>Numeração:</strong>{' '}
+                {veiculoVisualizando.numeracao || '-'}
+              </div>
+              <div>
+                <strong>Marca:</strong> {veiculoVisualizando.marca || '-'}
+              </div>
+              <div>
+                <strong>Modelo:</strong> {veiculoVisualizando.modelo || '-'}
+              </div>
+              <div>
+                <strong>Ano de Fabricação:</strong>{' '}
+                {veiculoVisualizando.ano || '-'}
+              </div>
+              <div>
+                <strong>Cor:</strong> {veiculoVisualizando.cor || '-'}
+              </div>
+              <div>
+                <strong>Tipo de Veículo:</strong>{' '}
+                {veiculoVisualizando.tipo_veiculo || '-'}
+              </div>
+              <div>
+                <strong>Combustível:</strong>{' '}
+                {veiculoVisualizando.tipo_combustivel || '-'}
+              </div>
+              <div>
+                <strong>Status:</strong>{' '}
+                {formatarStatusLabel(veiculoVisualizando.status)}
+              </div>
+              <div>
+                <strong>KM Atual:</strong>{' '}
+                {Number(veiculoVisualizando.km_atual || 0).toLocaleString(
+                  'pt-BR',
+                )}{' '}
+                km
+              </div>
+              <div>
+                <strong>Ano CRLV:</strong> {veiculoVisualizando.ano_crlv || '-'}
+              </div>
+              <div>
+                <strong>Renavam:</strong> {veiculoVisualizando.renavam || '-'}
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <strong>Chassi:</strong> {veiculoVisualizando.chassi || '-'}
+              </div>
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: '20px' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setVeiculoVisualizando(null)}
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL DE CADASTRO / EDIÇÃO */}
-      {showModal && (
+      {podeGerenciar && showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
@@ -1050,3 +1199,4 @@ export default function Veiculos() {
     </>
   );
 }
+ 

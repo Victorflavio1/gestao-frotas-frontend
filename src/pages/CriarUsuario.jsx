@@ -28,6 +28,8 @@ const fieldLabelStyle = {
   color: '#cbd5e1',
 };
 
+const CATEGORIAS_CNH = ['ACC', 'A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'];
+
 const formatarDataInput = (valor) => {
   if (!valor) return '';
   return String(valor).slice(0, 10);
@@ -36,22 +38,24 @@ const formatarDataInput = (valor) => {
 export default function CriarUsuario() {
   const usuarioLogado = useMemo(() => {
     try {
-      return JSON.parse(localStorage.getItem('usuario') || '{}');
+      return JSON.parse(localStorage.getItem('usuario') || '{}') || {};
     } catch {
       return {};
     }
   }, []);
 
-  const nivelLogado = (
-    localStorage.getItem('nivel_acesso') ||
-    usuarioLogado.nivel_acesso ||
-    'GESTOR'
-  )
-    .toUpperCase()
-    .trim();
+  const nivelLogado = useMemo(() => {
+    const bruto =
+      localStorage.getItem('nivel_acesso') ||
+      usuarioLogado?.nivel_acesso ||
+      usuarioLogado?.nivel ||
+      'MOTORISTA';
+    return String(bruto).toUpperCase().trim();
+  }, [usuarioLogado]);
 
   const isAdmin = nivelLogado === 'ADMIN';
-  const podeGerirUsuarios = isAdmin || nivelLogado === 'GESTOR';
+  const isGestor = nivelLogado === 'GESTOR';
+  const podeGerirUsuarios = isAdmin || isGestor;
 
   const [usuarios, setUsuarios] = useState([]);
   const [busca, setBusca] = useState('');
@@ -60,7 +64,6 @@ export default function CriarUsuario() {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
-  // Campos do formulário (cadastro e edição)
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -69,19 +72,6 @@ export default function CriarUsuario() {
   const [ehMotorista, setEhMotorista] = useState(false);
   const [cnh, setCnh] = useState('');
   const [categoriaCnh, setCategoriaCnh] = useState('');
-
-  const CATEGORIAS_CNH = [
-    'ACC',
-    'A',
-    'B',
-    'C',
-    'D',
-    'E',
-    'AB',
-    'AC',
-    'AD',
-    'AE',
-  ];
   const [vencimentoCnh, setVencimentoCnh] = useState('');
 
   const [mensagem, setMensagem] = useState('');
@@ -89,6 +79,10 @@ export default function CriarUsuario() {
   const [salvando, setSalvando] = useState(false);
 
   const carregarUsuarios = async () => {
+    if (!podeGerirUsuarios) {
+      setUsuarios([]);
+      return;
+    }
     try {
       const res = await api.get('/api/usuarios');
       setUsuarios(
@@ -101,7 +95,7 @@ export default function CriarUsuario() {
 
   useEffect(() => {
     carregarUsuarios();
-  }, []);
+  }, [podeGerirUsuarios]);
 
   const limparFormulario = () => {
     setEditingId(null);
@@ -117,19 +111,28 @@ export default function CriarUsuario() {
   };
 
   const handleOpenModalNovo = () => {
+    if (!podeGerirUsuarios) return;
     setMensagem('');
     setErro('');
     limparFormulario();
+    setNivelAcesso('MOTORISTA');
     setShowModal(true);
   };
 
   const handleAbrirEdicao = (u) => {
+    if (!podeEditarUsuario(u)) {
+      alert('Você só pode editar o próprio cadastro ou usuários MOTORISTA.');
+      return;
+    }
     setMensagem('');
     setErro('');
     setEditingId(u.id);
     setNome(u.nome || '');
     setEmail(u.email || '');
-    setNivelAcesso((u.nivel_acesso || 'MOTORISTA').toUpperCase().trim());
+    const nivelAtual = String(u.nivel_acesso || 'MOTORISTA')
+      .toUpperCase()
+      .trim();
+    setNivelAcesso(nivelAtual);
     setCpf(u.CPF || u.cpf || '');
     setSenha('');
     const marcado = Boolean(u.eh_motorista);
@@ -142,12 +145,26 @@ export default function CriarUsuario() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!podeGerirUsuarios) return;
+
     setMensagem('');
     setErro('');
     setSalvando(true);
 
-    const nivelParaEnviar =
-      !isAdmin && nivelAcesso === 'ADMIN' ? 'MOTORISTA' : nivelAcesso;
+    const nivelSolicitado = String(nivelAcesso || 'MOTORISTA')
+      .toUpperCase()
+      .trim();
+
+    const editandoProprioUsuario =
+      editingId &&
+      usuarioLogado?.id &&
+      String(editingId) === String(usuarioLogado.id);
+
+    const nivelParaEnviar = isGestor
+      ? editandoProprioUsuario
+        ? 'GESTOR'
+        : 'MOTORISTA'
+      : nivelSolicitado;
 
     const payload = {
       nome: nome.trim(),
@@ -190,18 +207,36 @@ export default function CriarUsuario() {
     }
   };
 
-  const handleDelete = async (u) => {
-    if (!podeGerirUsuarios) return;
-
-    if (usuarioLogado?.id && String(u.id) === String(usuarioLogado.id)) {
-      alert(
-        'Não é possível excluir o próprio utilizador atualmente autenticado.',
-      );
-      return;
+  const podeEditarUsuario = (u) => {
+    if (!podeGerirUsuarios) return false;
+    if (isAdmin) return true;
+    if (isGestor) {
+      const ehProprio =
+        usuarioLogado?.id && String(u.id) === String(usuarioLogado.id);
+      const nivelAlvo = String(u.nivel_acesso || '')
+        .toUpperCase()
+        .trim();
+      return Boolean(ehProprio) || nivelAlvo === 'MOTORISTA';
     }
+    return false;
+  };
 
-    if (!isAdmin && (u.nivel_acesso || '').toUpperCase().trim() === 'ADMIN') {
-      alert('Apenas um ADMIN pode excluir um utilizador ADMIN.');
+  const podeExcluirUsuario = (u) => {
+    if (!podeGerirUsuarios) return false;
+    if (usuarioLogado?.id && String(u.id) === String(usuarioLogado.id)) {
+      return false;
+    }
+    const nivelAlvo = String(u.nivel_acesso || '')
+      .toUpperCase()
+      .trim();
+    if (isAdmin) return true;
+    if (isGestor) return nivelAlvo === 'MOTORISTA';
+    return false;
+  };
+
+  const handleDelete = async (u) => {
+    if (!podeExcluirUsuario(u)) {
+      alert('Você não tem permissão para excluir este utilizador.');
       return;
     }
 
@@ -232,7 +267,7 @@ export default function CriarUsuario() {
         (u.email && u.email.toLowerCase().includes(termo)) ||
         (u.nivel_acesso && u.nivel_acesso.toLowerCase().includes(termo));
 
-      const nivel = (u.nivel_acesso || '').toUpperCase();
+      const nivel = String(u.nivel_acesso || '').toUpperCase();
       let combinaPerfil = true;
       if (filtroPerfil === 'MOTORISTA_SIM') {
         combinaPerfil = Boolean(u.eh_motorista);
@@ -250,6 +285,20 @@ export default function CriarUsuario() {
     setBusca('');
     setFiltroPerfil('TODOS');
   };
+
+  if (!podeGerirUsuarios) {
+    return (
+      <div className="page-header" style={{ marginBottom: '16px' }}>
+        <h1 className="page-title" style={{ margin: 0 }}>
+          Acesso restrito
+        </h1>
+        <p style={{ color: '#94a3b8', marginTop: '8px' }}>
+          Seu perfil (MOTORISTA) não possui permissão para gerenciar
+          utilizadores.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -301,17 +350,15 @@ export default function CriarUsuario() {
           Gestão de Utilizadores
         </h1>
 
-        {podeGerirUsuarios && (
-          <div className="header-actions-container">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleOpenModalNovo}
-            >
-              <Plus size={18} /> Novo Utilizador
-            </button>
-          </div>
-        )}
+        <div className="header-actions-container">
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleOpenModalNovo}
+          >
+            <Plus size={18} /> Novo Utilizador
+          </button>
+        </div>
       </div>
 
       {mensagem && (
@@ -430,33 +477,24 @@ export default function CriarUsuario() {
               <th style={{ ...thStyle, textAlign: 'center' }}>
                 MOTORISTA / CNH
               </th>
-              {podeGerirUsuarios && (
-                <th
-                  style={{
-                    ...thStyle,
-                    textAlign: 'center',
-                    width: '120px',
-                  }}
-                >
-                  AÇÕES
-                </th>
-              )}
+              <th
+                style={{
+                  ...thStyle,
+                  textAlign: 'center',
+                  width: '120px',
+                }}
+              >
+                AÇÕES
+              </th>
             </tr>
           </thead>
           <tbody>
             {usuariosFiltrados.length > 0 ? (
               usuariosFiltrados.map((u) => {
-                const ehProprioUsuario =
-                  usuarioLogado?.id &&
-                  String(u.id) === String(usuarioLogado.id);
-                const alvoEhAdmin =
-                  (u.nivel_acesso || '').toUpperCase().trim() === 'ADMIN';
-                const podeExcluirLinha =
-                  podeGerirUsuarios &&
-                  !ehProprioUsuario &&
-                  (isAdmin || !alvoEhAdmin);
-
-                const nivel = (u.nivel_acesso || '').toUpperCase().trim();
+                const podeExcluirLinha = podeExcluirUsuario(u);
+                const nivel = String(u.nivel_acesso || '')
+                  .toUpperCase()
+                  .trim();
                 const badgeNivelStyle =
                   nivel === 'ADMIN'
                     ? {
@@ -557,19 +595,19 @@ export default function CriarUsuario() {
                       )}
                     </td>
 
-                    {podeGerirUsuarios && (
-                      <td
-                        data-label="Ações"
-                        style={{ ...tdStyle, textAlign: 'center' }}
+                    <td
+                      data-label="Ações"
+                      style={{ ...tdStyle, textAlign: 'center' }}
+                    >
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '12px',
+                        }}
                       >
-                        <div
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '12px',
-                          }}
-                        >
+                        {podeEditarUsuario(u) && (
                           <button
                             type="button"
                             onClick={() => handleAbrirEdicao(u)}
@@ -578,26 +616,27 @@ export default function CriarUsuario() {
                           >
                             <Pencil size={18} />
                           </button>
-                          {podeExcluirLinha && (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(u)}
-                              className="btn-icon-danger"
-                              title="Excluir Utilizador"
-                            >
-                              <Trash2 size={18} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                        )}
+
+                        {podeExcluirLinha && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(u)}
+                            className="btn-icon-danger"
+                            title="Excluir Utilizador"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })
             ) : (
               <tr>
                 <td
-                  colSpan={podeGerirUsuarios ? '5' : '4'}
+                  colSpan="5"
                   style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
                 >
                   Nenhum utilizador encontrado para os filtros selecionados.
@@ -723,11 +762,12 @@ export default function CriarUsuario() {
                   </label>
                   <select
                     className="input-control"
-                    value={nivelAcesso}
+                    value={isGestor ? 'MOTORISTA' : nivelAcesso}
                     onChange={(e) => setNivelAcesso(e.target.value)}
+                    disabled={isGestor}
                   >
                     <option value="MOTORISTA">MOTORISTA</option>
-                    <option value="GESTOR">GESTOR</option>
+                    {isAdmin && <option value="GESTOR">GESTOR</option>}
                     {isAdmin && <option value="ADMIN">ADMIN</option>}
                   </select>
                 </div>
@@ -825,7 +865,7 @@ export default function CriarUsuario() {
               <small style={{ color: '#94a3b8' }}>
                 {isAdmin
                   ? 'Como ADMIN, pode criar, editar e excluir utilizadores MOTORISTA, GESTOR ou ADMIN e definir quem atua como motorista.'
-                  : 'Como GESTOR, pode criar, editar e excluir utilizadores MOTORISTA ou GESTOR e definir quem atua como motorista.'}
+                  : 'Como GESTOR, pode criar e excluir apenas utilizadores MOTORISTA e definir quem atua como motorista.'}
               </small>
 
               <div className="modal-actions">

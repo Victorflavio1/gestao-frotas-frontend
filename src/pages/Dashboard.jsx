@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Wrench,
   Truck,
@@ -8,7 +9,10 @@ import {
   LayoutDashboard,
   Clock,
   Gauge,
+  FileWarning,
+  CalendarClock,
 } from 'lucide-react';
+import api from '../services/api';
 import { getVeiculos } from '../services/veiculoService';
 import { getAbastecimentos } from '../services/abastecimentoService';
 import { getManutencoes } from '../services/manutencaoService';
@@ -30,6 +34,7 @@ import {
 } from 'recharts';
 
 const CORES_PIE = ['#3b82f6', '#22c55e', '#eab308', '#ef4444', '#a855f7'];
+const PRAZO_ALERTA_DIAS = 45;
 
 const cardStyle = {
   backgroundColor: 'var(--bg-card)',
@@ -66,26 +71,58 @@ const formatarDataCurta = (valor) => {
     : dataObj.toLocaleDateString('pt-BR');
 };
 
+const calcularDiasRestantes = (dataVencimento) => {
+  if (!dataVencimento) return null;
+  const texto = String(dataVencimento).trim();
+  const iso = texto.length >= 10 ? texto.slice(0, 10) : texto;
+
+  let alvo;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [ano, mes, dia] = iso.split('-').map(Number);
+    alvo = new Date(ano, mes - 1, dia);
+  } else {
+    const parsed = new Date(texto);
+    if (Number.isNaN(parsed.getTime())) return null;
+    alvo = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  }
+
+  const hoje = new Date();
+  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const msPorDia = 1000 * 60 * 60 * 24;
+  return Math.round((alvo - inicioHoje) / msPorDia);
+};
+
 export default function Dashboard() {
+  const navigate = useNavigate();
+
   const [veiculos, setVeiculos] = useState([]);
   const [abastecimentos, setAbastecimentos] = useState([]);
   const [manutencoes, setManutencoes] = useState([]);
   const [pneus, setPneus] = useState([]);
+  const [documentos, setDocumentos] = useState([]);
   const [carregando, setCarregando] = useState(true);
 
   useEffect(() => {
     async function carregarDados() {
       try {
-        const [dataVeic, dataAbast, dataManut, dataPneus] = await Promise.all([
-          getVeiculos().catch(() => []),
-          getAbastecimentos().catch(() => []),
-          getManutencoes().catch(() => []),
-          getPneus().catch(() => []),
-        ]);
+        const [dataVeic, dataAbast, dataManut, dataPneus, resDocs] =
+          await Promise.all([
+            getVeiculos().catch(() => []),
+            getAbastecimentos().catch(() => []),
+            getManutencoes().catch(() => []),
+            getPneus().catch(() => []),
+            api.get('/api/documentos').catch(() => ({ data: [] })),
+          ]);
+
+        const listaDocs = Array.isArray(resDocs?.data)
+          ? resDocs.data
+          : resDocs?.data?.documentos || resDocs?.data?.dados || [];
+
         setVeiculos(dataVeic || []);
         setAbastecimentos(dataAbast || []);
         setManutencoes(dataManut || []);
         setPneus(dataPneus || []);
+        setDocumentos(listaDocs);
       } catch (err) {
         console.error('Erro ao carregar dados do dashboard:', err);
       } finally {
@@ -199,6 +236,63 @@ export default function Dashboard() {
       proximasRevisoes: proximasRevisoes.slice(0, 5),
     };
   }, [veiculos, abastecimentos, manutencoes]);
+
+  // ALERTAS DE DOCUMENTOS (VENCIDOS E PRÓXIMOS DO VENCIMENTO EM ATÉ 45 DIAS)
+  const alertasDocumentos = useMemo(() => {
+    const mapaVeiculos = new Map();
+    veiculos.forEach((v) => {
+      if (v?.id != null) {
+        mapaVeiculos.set(String(v.id), v);
+      }
+    });
+
+    return documentos
+      .map((doc) => {
+        const diasRestantes = calcularDiasRestantes(doc.data_vencimento);
+        if (diasRestantes === null || diasRestantes > PRAZO_ALERTA_DIAS) {
+          return null;
+        }
+
+        const veic =
+          mapaVeiculos.get(String(doc.veiculo_id ?? doc.veiculo?.id ?? '')) ||
+          null;
+
+        const placa = String(
+          doc.placa || doc.veiculo_placa || veic?.placa || '-',
+        )
+          .trim()
+          .toUpperCase();
+
+        const modelo = String(
+          doc.modelo || doc.veiculo_modelo || veic?.modelo || '',
+        ).trim();
+
+        const vencido = diasRestantes < 0;
+
+        return {
+          id: doc.id,
+          placa,
+          modelo,
+          tipoDocumento: String(doc.tipo_documento || 'DOCUMENTO').trim(),
+          numeroDocumento: String(doc.numero_documento || '').trim(),
+          dataVencimento: doc.data_vencimento,
+          diasRestantes,
+          severidade: vencido ? 'VENCIDO' : 'PROXIMO',
+          rotuloStatus: vencido ? 'VENCIDO' : 'PRÓXIMO DO VENCIMENTO',
+          descricaoPrazo: vencido
+            ? `Vencido há ${Math.abs(diasRestantes)} ${
+                Math.abs(diasRestantes) === 1 ? 'dia' : 'dias'
+              }`
+            : diasRestantes === 0
+              ? 'Vence hoje'
+              : `Vence em ${diasRestantes} ${
+                  diasRestantes === 1 ? 'dia' : 'dias'
+                }`,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.diasRestantes - b.diasRestantes);
+  }, [documentos, veiculos]);
 
   // ALERTAS PREVENTIVOS (SOMENTE NO DASHBOARD: ÓLEO + DEMAIS COMPONENTES POR KM OU DATA)
   const alertasPreventivos = useMemo(
@@ -574,6 +668,183 @@ export default function Dashboard() {
               Nenhum dado de abastecimento.
             </div>
           )}
+        </div>
+      </div>
+
+      {/* ALERTAS DE DOCUMENTOS PRÓXIMOS DO VENCIMENTO (ATÉ 45 DIAS) E VENCIDOS */}
+      <div style={{ ...cardStyle, marginBottom: '24px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            marginBottom: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '16px',
+              margin: 0,
+              color: 'var(--text-main, #fff)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <FileWarning size={18} color="#facc15" />
+            Alertas de Documentos (Próximos do Vencimento — até 45 dias)
+          </h3>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+              {alertasDocumentos.length}{' '}
+              {alertasDocumentos.length === 1
+                ? 'alerta ativo'
+                : 'alertas ativos'}
+            </span>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => navigate('/documentos')}
+              style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+            >
+              Ver Documentos
+            </button>
+          </div>
+        </div>
+
+        <div className="table-container" style={{ margin: 0 }}>
+          <table className="custom-table">
+            <thead>
+              <tr>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Veículo</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Documento</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>Vencimento</th>
+                <th style={{ ...thStyle, textAlign: 'left' }}>Prazo</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alertasDocumentos.length > 0 ? (
+                alertasDocumentos.map((doc) => {
+                  const vencido = doc.severidade === 'VENCIDO';
+                  const badgeBg = vencido
+                    ? 'rgba(239, 68, 68, 0.16)'
+                    : 'rgba(234, 179, 8, 0.16)';
+                  const badgeColor = vencido ? '#f87171' : '#facc15';
+
+                  return (
+                    <tr key={doc.id}>
+                      <td
+                        data-label="Veículo"
+                        style={{
+                          ...tdStyle,
+                          fontWeight: 700,
+                          color: '#60a5fa',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {doc.placa}{' '}
+                        {doc.modelo && (
+                          <span
+                            style={{
+                              fontSize: '0.8rem',
+                              color: '#94a3b8',
+                              fontWeight: 400,
+                            }}
+                          >
+                            ({doc.modelo})
+                          </span>
+                        )}
+                      </td>
+                      <td data-label="Documento" style={tdStyle}>
+                        <span style={{ fontWeight: 600 }}>
+                          {doc.tipoDocumento}
+                        </span>
+                        {doc.numeroDocumento && (
+                          <span
+                            style={{
+                              color: '#94a3b8',
+                              fontSize: '0.82rem',
+                              marginLeft: '6px',
+                            }}
+                          >
+                            • {doc.numeroDocumento}
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        data-label="Vencimento"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'center',
+                          whiteSpace: 'nowrap',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {formatarDataCurta(doc.dataVencimento)}
+                      </td>
+                      <td
+                        data-label="Prazo"
+                        style={{
+                          ...tdStyle,
+                          color: badgeColor,
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          <CalendarClock size={14} />
+                          {doc.descricaoPrazo}
+                        </span>
+                      </td>
+                      <td
+                        data-label="Situação"
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'center',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span
+                          className="status-badge"
+                          style={{
+                            backgroundColor: badgeBg,
+                            color: badgeColor,
+                          }}
+                        >
+                          {doc.rotuloStatus}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td
+                    colSpan="5"
+                    style={{
+                      ...tdStyle,
+                      textAlign: 'center',
+                      padding: '20px',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    Nenhum documento vencido ou próximo do vencimento (até 45
+                    dias) no momento.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -1114,3 +1385,4 @@ const Card = ({ title, value, subtitle, icon }) => (
     <div style={{ flexShrink: 0 }}>{icon}</div>
   </div>
 );
+ 

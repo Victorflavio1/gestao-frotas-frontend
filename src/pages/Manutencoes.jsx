@@ -62,6 +62,25 @@ const fieldLabelStyle = {
   color: '#cbd5e1',
 };
 
+const detailCardStyle = {
+  backgroundColor: 'rgba(30, 41, 59, 0.72)',
+  padding: '10px 12px',
+  borderRadius: '8px',
+  border: '1px solid rgba(148, 163, 184, 0.12)',
+};
+
+const detailLabelStyle = {
+  fontSize: '0.74rem',
+  color: '#94a3b8',
+  marginBottom: '3px',
+};
+
+const detailValueStyle = {
+  fontWeight: 600,
+  color: '#f8fafc',
+  fontSize: '0.9rem',
+};
+
 const extrairDataIso = (valor) => {
   if (!valor) return '';
   const str = String(valor).trim();
@@ -416,10 +435,10 @@ export default function Manutencoes() {
 
   const temFiltroAtivo = Boolean(
     busca.trim() ||
-      filtroTipo !== 'TODOS' ||
-      filtroStatus !== 'TODOS' ||
-      dataInicio ||
-      dataFim,
+    filtroTipo !== 'TODOS' ||
+    filtroStatus !== 'TODOS' ||
+    dataInicio ||
+    dataFim,
   );
 
   const limparFiltros = () => {
@@ -436,6 +455,135 @@ export default function Manutencoes() {
     }
     return (Number(m.valor_mao_obra) || 0) + (Number(m.valor_pecas) || 0);
   };
+
+  const renderTipoBadge = (tipoValue) => {
+    const tipo = String(tipoValue || '')
+      .toUpperCase()
+      .trim();
+    const isPreventiva = tipo === 'PREVENTIVA';
+    return (
+      <span
+        style={{
+          fontSize: '0.75rem',
+          padding: '3px 9px',
+          borderRadius: '4px',
+          backgroundColor: isPreventiva ? '#1e3a8a' : '#7f1d1d',
+          color: isPreventiva ? '#93c5fd' : '#fca5a5',
+          fontWeight: 'bold',
+          display: 'inline-block',
+        }}
+      >
+        {formatarTextoLimpo(tipo)}
+      </span>
+    );
+  };
+
+  const renderStatusBadge = (statusValue) => {
+    const st = String(statusValue || '')
+      .toUpperCase()
+      .trim();
+    if (st === 'CONCLUIDA') {
+      return (
+        <span
+          className="status-badge"
+          style={{
+            backgroundColor: 'rgba(34, 197, 94, 0.2)',
+            color: '#22c55e',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          <CheckCircle2 size={14} /> CONCLUÍDA
+        </span>
+      );
+    }
+    if (st === 'EM_ANDAMENTO') {
+      return (
+        <span
+          className="status-badge"
+          style={{
+            backgroundColor: 'rgba(234, 179, 8, 0.2)',
+            color: '#eab308',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          <Clock size={14} /> EM ANDAMENTO
+        </span>
+      );
+    }
+    return (
+      <span
+        className="status-badge"
+        style={{
+          backgroundColor: 'rgba(59, 130, 246, 0.2)',
+          color: '#3b82f6',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+        }}
+      >
+        <AlertCircle size={14} /> AGENDADA
+      </span>
+    );
+  };
+
+  const infoDetalhes = useMemo(() => {
+    if (!selectedManutencao) return null;
+    const { placa, marca, modelo } = extrairPlacaMarcaModelo(
+      selectedManutencao,
+      veiculos,
+    );
+    const veiculoResumo =
+      [
+        placa !== '-' ? placa : '',
+        marca !== '-' ? marca : '',
+        modelo !== '-' ? modelo : '',
+      ]
+        .filter(Boolean)
+        .join(' • ') || '-';
+
+    const maoObra = Number(selectedManutencao.valor_mao_obra || 0);
+    const pecas = Number(selectedManutencao.valor_pecas || 0);
+    const total = getCustoTotalItem(selectedManutencao);
+
+    const proxKmTexto =
+      selectedManutencao.proxima_km != null &&
+      selectedManutencao.proxima_km !== ''
+        ? `${Number(selectedManutencao.proxima_km).toLocaleString('pt-BR')} km`
+        : '-';
+    const proxDataTexto = selectedManutencao.proxima_data
+      ? formatarDataPtBr(selectedManutencao.proxima_data)
+      : '-';
+
+    return {
+      veiculoResumo,
+      dataFormatada: formatarDataPtBr(selectedManutencao.data_manutencao),
+      kmFormatado:
+        selectedManutencao.km_atual != null &&
+        selectedManutencao.km_atual !== ''
+          ? `${Number(selectedManutencao.km_atual).toLocaleString('pt-BR')} km`
+          : '-',
+      oficina: selectedManutencao.oficina || '-',
+      maoObraFormatada: maoObra.toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      }),
+      pecasFormatada: pecas.toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      }),
+      totalFormatado: total.toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      }),
+      descricao: selectedManutencao.descricao_servico || '-',
+      proxKmTexto,
+      proxDataTexto,
+    };
+  }, [selectedManutencao, veiculos]);
 
   const colunasExportacao = useMemo(
     () => [
@@ -474,9 +622,7 @@ export default function Manutencoes() {
         header: 'KM ATUAL',
         align: 'right',
         accessor: (m) =>
-          m.km_atual
-            ? `${Number(m.km_atual).toLocaleString('pt-BR')} km`
-            : '-',
+          m.km_atual ? `${Number(m.km_atual).toLocaleString('pt-BR')} km` : '-',
       },
       {
         header: 'MÃO DE OBRA',
@@ -1082,24 +1228,7 @@ export default function Manutencoes() {
                       data-label="TIPO"
                       style={{ ...tdStyle, whiteSpace: 'nowrap' }}
                     >
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          padding: '2px 8px',
-                          borderRadius: '4px',
-                          backgroundColor:
-                            m.tipo_manutencao === 'PREVENTIVA'
-                              ? '#1e3a8a'
-                              : '#7f1d1d',
-                          color:
-                            m.tipo_manutencao === 'PREVENTIVA'
-                              ? '#93c5fd'
-                              : '#fca5a5',
-                          fontWeight: 'bold',
-                        }}
-                      >
-                        {formatarTextoLimpo(m.tipo_manutencao)}
-                      </span>
+                      {renderTipoBadge(m.tipo_manutencao)}
                     </td>
                     <td data-label="OFICINA" style={tdStyle}>
                       {m.oficina || '-'}
@@ -1138,48 +1267,7 @@ export default function Manutencoes() {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {m.status === 'CONCLUIDA' && (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(34, 197, 94, 0.2)',
-                            color: '#22c55e',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <CheckCircle2 size={14} /> CONCLUÍDA
-                        </span>
-                      )}
-                      {m.status === 'EM_ANDAMENTO' && (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(234, 179, 8, 0.2)',
-                            color: '#eab308',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <Clock size={14} /> EM ANDAMENTO
-                        </span>
-                      )}
-                      {m.status === 'AGENDADA' && (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                            color: '#3b82f6',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <AlertCircle size={14} /> AGENDADA
-                        </span>
-                      )}
+                      {renderStatusBadge(m.status)}
                     </td>
                     <td
                       data-label={
@@ -1323,7 +1411,9 @@ export default function Manutencoes() {
 
                   {tipoManutencao === 'PREVENTIVA' && (
                     <div>
-                      <label style={fieldLabelStyle}>Componente / Serviço *</label>
+                      <label style={fieldLabelStyle}>
+                        Componente / Serviço *
+                      </label>
                       <select
                         className="input-control"
                         value={componentePreventivo}
@@ -1544,6 +1634,7 @@ export default function Manutencoes() {
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
@@ -1558,18 +1649,36 @@ export default function Manutencoes() {
       )}
 
       {/* MODAL DE DETALHES */}
-      {selectedManutencao && showDetalhesModal && (
+      {selectedManutencao && showDetalhesModal && infoDetalhes && (
         <div
           className="modal-overlay"
           onClick={() => setShowDetalhesModal(false)}
         >
           <div
             className="modal-content"
-            style={{ maxWidth: '600px' }}
+            style={{
+              maxWidth: '680px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              backgroundColor: '#0f172a',
+              color: '#f8fafc',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h2>Detalhes da Manutenção #{selectedManutencao.id}</h2>
+            <div
+              className="modal-header"
+              style={{
+                borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+                paddingBottom: '11px',
+                marginBottom: '12px',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
+                  Detalhes da Manutenção
+                </h2>
+              </div>
               <button
                 type="button"
                 className="btn-close"
@@ -1578,85 +1687,185 @@ export default function Manutencoes() {
                 <X size={20} />
               </button>
             </div>
+
             <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-                fontSize: '0.9rem',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
             >
+              {/* 1. VEÍCULO E SERVIÇO */}
               <div>
-                <strong>Veículo:</strong>{' '}
-                {extrairPlacaMarcaModelo(selectedManutencao, veiculos).placa} -{' '}
-                {extrairPlacaMarcaModelo(selectedManutencao, veiculos).modelo}
+                <div style={sectionTitleStyle}>Veículo e Serviço</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                    gap: '7px',
+                  }}
+                >
+                  <div style={{ ...detailCardStyle, gridColumn: '1 / -1' }}>
+                    <div style={detailLabelStyle}>Veículo</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        color: '#60a5fa',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {infoDetalhes.veiculoResumo}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Tipo</div>
+                    <div style={{ marginTop: '4px' }}>
+                      {renderTipoBadge(selectedManutencao.tipo_manutencao)}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Status</div>
+                    <div style={{ marginTop: '4px' }}>
+                      {renderStatusBadge(selectedManutencao.status)}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Data</div>
+                    <div style={detailValueStyle}>
+                      {infoDetalhes.dataFormatada}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* 2. QUILOMETRAGEM E LOCAL */}
               <div>
-                <strong>Tipo:</strong>{' '}
-                {formatarTextoLimpo(selectedManutencao.tipo_manutencao)}
+                <div style={sectionTitleStyle}>Quilometragem e Local</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>KM Atual</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.kmFormatado}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Oficina</div>
+                    <div style={detailValueStyle}>{infoDetalhes.oficina}</div>
+                  </div>
+                </div>
               </div>
+
+              {/* 3. CUSTOS */}
               <div>
-                <strong>Status:</strong>{' '}
-                {formatarTextoLimpo(selectedManutencao.status)}
+                <div style={sectionTitleStyle}>Custos</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Mão de Obra</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.maoObraFormatada}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Peças</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.pecasFormatada}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Custo Total</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        color: '#34d399',
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.totalFormatado}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* 4. DESCRIÇÃO */}
               <div>
-                <strong>Data:</strong>{' '}
-                {formatarDataPtBr(selectedManutencao.data_manutencao)}
+                <div style={sectionTitleStyle}>Descrição</div>
+                <div
+                  style={{
+                    ...detailCardStyle,
+                    backgroundColor: 'rgba(30, 41, 59, 0.55)',
+                    lineHeight: 1.5,
+                    fontSize: '0.9rem',
+                    color: '#f8fafc',
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {infoDetalhes.descricao}
+                </div>
               </div>
+
+              {/* 5. PRÓXIMA REVISÃO */}
               <div>
-                <strong>KM Atual:</strong>{' '}
-                {Number(selectedManutencao.km_atual).toLocaleString('pt-BR')} km
-              </div>
-              <div>
-                <strong>Oficina:</strong> {selectedManutencao.oficina || '-'}
-              </div>
-              <div>
-                <strong>Mão de Obra:</strong>{' '}
-                {Number(selectedManutencao.valor_mao_obra || 0).toLocaleString(
-                  'pt-BR',
-                  { style: 'currency', currency: 'BRL' },
-                )}
-              </div>
-              <div>
-                <strong>Peças:</strong>{' '}
-                {Number(selectedManutencao.valor_pecas || 0).toLocaleString(
-                  'pt-BR',
-                  { style: 'currency', currency: 'BRL' },
-                )}
-              </div>
-              <div>
-                <strong>Custo Total:</strong>{' '}
-                <span style={{ color: '#34d399', fontWeight: 'bold' }}>
-                  {getCustoTotalItem(selectedManutencao).toLocaleString(
-                    'pt-BR',
-                    { style: 'currency', currency: 'BRL' },
-                  )}
-                </span>
-              </div>
-              <div>
-                <strong>Descrição:</strong>{' '}
-                {selectedManutencao.descricao_servico || '-'}
-              </div>
-              <div>
-                <strong>Próxima Revisão (KM/Data):</strong>{' '}
-                {selectedManutencao.proxima_km
-                  ? `${selectedManutencao.proxima_km} km`
-                  : '-'}{' '}
-                /{' '}
-                {selectedManutencao.proxima_data
-                  ? formatarDataPtBr(selectedManutencao.proxima_data)
-                  : '-'}
+                <div style={sectionTitleStyle}>Próxima Revisão</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Próxima Revisão (KM)</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.proxKmTexto}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Próxima Revisão (Data)</div>
+                    <div style={detailValueStyle}>
+                      {infoDetalhes.proxDataTexto}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-            <div className="modal-actions" style={{ marginTop: '20px' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setShowDetalhesModal(false)}
-              >
-                Fechar
-              </button>
-            </div>
+
+            <div className="modal-actions" style={{ marginTop: '20px' }}></div>
           </div>
         </div>
       )}

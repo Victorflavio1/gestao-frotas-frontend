@@ -89,7 +89,7 @@ export default function CriarUsuario() {
         Array.isArray(res.data) ? res.data : res.data?.usuarios || [],
       );
     } catch (err) {
-      console.warn('Listagem de utilizadores indisponível:', err.message);
+      console.warn('Listagem de usuários indisponível:', err.message);
     }
   };
 
@@ -186,10 +186,10 @@ export default function CriarUsuario() {
     try {
       if (editingId) {
         const res = await api.put(`/api/usuarios/${editingId}`, payload);
-        setMensagem(res.data?.mensagem || 'Utilizador atualizado com sucesso!');
+        setMensagem(res.data?.mensagem || 'Usuário atualizado com sucesso!');
       } else {
         const res = await api.post('/api/usuarios', payload);
-        setMensagem(res.data?.mensagem || 'Utilizador criado com sucesso!');
+        setMensagem(res.data?.mensagem || 'Usuário criado com sucesso!');
       }
       setShowModal(false);
       limparFormulario();
@@ -198,9 +198,7 @@ export default function CriarUsuario() {
       setErro(
         err.response?.data?.mensagem ||
           err.response?.data?.erro ||
-          (editingId
-            ? 'Erro ao atualizar utilizador.'
-            : 'Erro ao criar utilizador.'),
+          (editingId ? 'Erro ao atualizar usuário.' : 'Erro ao criar usuário.'),
       );
     } finally {
       setSalvando(false);
@@ -236,22 +234,22 @@ export default function CriarUsuario() {
 
   const handleDelete = async (u) => {
     if (!podeExcluirUsuario(u)) {
-      alert('Você não tem permissão para excluir este utilizador.');
+      alert('Você não tem permissão para excluir este usuário.');
       return;
     }
 
-    if (confirm(`Deseja realmente excluir o utilizador "${u.nome}"?`)) {
+    if (confirm(`Deseja realmente excluir o usuário "${u.nome}"?`)) {
       setMensagem('');
       setErro('');
       try {
         const res = await api.delete(`/api/usuarios/${u.id}`);
-        setMensagem(res.data?.mensagem || 'Utilizador excluído com sucesso!');
+        setMensagem(res.data?.mensagem || 'Usuário excluído com sucesso!');
         carregarUsuarios();
       } catch (err) {
         const msgErro =
           err.response?.data?.mensagem ||
           err.response?.data?.erro ||
-          'Erro ao excluir utilizador.';
+          'Erro ao excluir usuário.';
         setErro(msgErro);
         alert(msgErro);
       }
@@ -293,8 +291,7 @@ export default function CriarUsuario() {
           Acesso restrito
         </h1>
         <p style={{ color: '#94a3b8', marginTop: '8px' }}>
-          Seu perfil (MOTORISTA) não possui permissão para gerenciar
-          utilizadores.
+          Seu perfil (MOTORISTA) não possui permissão para gerenciar usuários.
         </p>
       </div>
     );
@@ -347,7 +344,7 @@ export default function CriarUsuario() {
           }}
         >
           <UserPlus size={24} />
-          Gestão de Utilizadores
+          Gestão de Usuários
         </h1>
 
         <div className="header-actions-container">
@@ -356,7 +353,7 @@ export default function CriarUsuario() {
             className="btn-primary"
             onClick={handleOpenModalNovo}
           >
-            <Plus size={18} /> Novo Utilizador
+            <Plus size={18} /> Novo Usuário
           </button>
         </div>
       </div>
@@ -612,7 +609,7 @@ export default function CriarUsuario() {
                             type="button"
                             onClick={() => handleAbrirEdicao(u)}
                             className="btn-icon-primary"
-                            title="Editar Utilizador"
+                            title="Editar Usuário"
                           >
                             <Pencil size={18} />
                           </button>
@@ -623,7 +620,7 @@ export default function CriarUsuario() {
                             type="button"
                             onClick={() => handleDelete(u)}
                             className="btn-icon-danger"
-                            title="Excluir Utilizador"
+                            title="Excluir Usuário"
                           >
                             <Trash2 size={18} />
                           </button>
@@ -639,7 +636,7 @@ export default function CriarUsuario() {
                   colSpan="5"
                   style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
                 >
-                  Nenhum utilizador encontrado para os filtros selecionados.
+                  Nenhum usuário encontrado para os filtros selecionados.
                 </td>
               </tr>
             )}
@@ -658,9 +655,7 @@ export default function CriarUsuario() {
             <div className="modal-header">
               <h2>
                 <UserPlus size={20} style={{ marginRight: '8px' }} />
-                {editingId
-                  ? `Editar Utilizador #${editingId}`
-                  : 'Cadastrar Novo Utilizador'}
+                {editingId ? `Editar Usuário  ` : 'Cadastrar Novo Usuário'}
               </h2>
               <button
                 type="button"
@@ -725,7 +720,7 @@ export default function CriarUsuario() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    placeholder="utilizador@empresa.com"
+                    placeholder="usuário@email.com"
                   />
                 </div>
               </div>
@@ -801,7 +796,7 @@ export default function CriarUsuario() {
                   checked={ehMotorista}
                   onChange={(e) => setEhMotorista(e.target.checked)}
                 />
-                Utilizador atua como motorista (aparecerá na listagem de
+                Usuário atua como motorista? (aparecerá na listagem de
                 motoristas)
               </label>
 
@@ -864,14 +859,15 @@ export default function CriarUsuario() {
 
               <small style={{ color: '#94a3b8' }}>
                 {isAdmin
-                  ? 'Como ADMIN, pode criar, editar e excluir utilizadores MOTORISTA, GESTOR ou ADMIN e definir quem atua como motorista.'
-                  : 'Como GESTOR, pode criar e excluir apenas utilizadores MOTORISTA e definir quem atua como motorista.'}
+                  ? 'Como ADMIN, pode criar, editar e excluir usuários MOTORISTA, GESTOR ou ADMIN e definir quem atua como motorista.'
+                  : 'Como GESTOR, pode criar e excluir apenas usuários MOTORISTA e definir quem atua como motorista.'}
               </small>
 
               <div className="modal-actions">
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
@@ -884,8 +880,8 @@ export default function CriarUsuario() {
                   {salvando
                     ? 'A guardar...'
                     : editingId
-                      ? 'Atualizar Utilizador'
-                      : 'Criar Utilizador'}
+                      ? 'Atualizar Usuário'
+                      : 'Criar Usuário'}
                 </button>
               </div>
             </form>

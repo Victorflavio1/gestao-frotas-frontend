@@ -43,6 +43,14 @@ const labelStyle = {
   fontSize: '0.875rem',
 };
 
+const lerUsuarioLogado = () => {
+  try {
+    return JSON.parse(localStorage.getItem('usuario') || '{}') || {};
+  } catch {
+    return {};
+  }
+};
+
 const formatarTextoLimpo = (valor) => {
   if (valor == null || valor === '') return '-';
   const texto = String(valor).trim().replace(/_/g, ' ');
@@ -126,6 +134,8 @@ const extrairPlacaMarcaModelo = (item, veiculosLista = []) => {
 };
 
 export default function Abastecimentos() {
+  const usuarioLogado = useMemo(() => lerUsuarioLogado(), []);
+
   const [abastecimentos, setAbastecimentos] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [motoristas, setMotoristas] = useState([]);
@@ -150,16 +160,17 @@ export default function Abastecimentos() {
   const [posto, setPosto] = useState('');
   const [tipoCombustivel, setTipoCombustivel] = useState('GASOLINA COMUM');
 
-  const nivelAcesso = (
-    localStorage.getItem('nivel_acesso') ||
-    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel_acesso ||
-    JSON.parse(localStorage.getItem('usuario') || '{}')?.nivel ||
-    'MOTORISTA'
-  )
-    .toUpperCase()
-    .trim();
+  const nivelAcesso = useMemo(() => {
+    const bruto =
+      localStorage.getItem('nivel_acesso') ||
+      usuarioLogado?.nivel_acesso ||
+      usuarioLogado?.nivel ||
+      'MOTORISTA';
+    return String(bruto).toUpperCase().trim();
+  }, [usuarioLogado]);
 
   const podeGerenciar = nivelAcesso === 'GESTOR' || nivelAcesso === 'ADMIN';
+  const isMotoristaLogado = !podeGerenciar;
   const podeExcluir = podeGerenciar;
   const podeExportar = podeGerenciar;
 
@@ -181,7 +192,7 @@ export default function Abastecimentos() {
 
   useEffect(() => {
     carregarDados();
-  }, []);
+  }, [podeGerenciar]);
 
   // Lógica de Filtragem Dinâmica
   const abastecimentosFiltrados = useMemo(() => {
@@ -256,7 +267,11 @@ export default function Abastecimentos() {
   const handleOpenModalNovo = () => {
     setEditingId(null);
     setVeiculoId('');
-    setMotoristaId('');
+    setMotoristaId(
+      isMotoristaLogado && usuarioLogado?.id != null
+        ? String(usuarioLogado.id)
+        : '',
+    );
     setDataAbastecimento(new Date().toISOString().split('T')[0]);
     setKmAbastecimento('');
     setLitros('');
@@ -324,10 +339,13 @@ export default function Abastecimentos() {
     e.preventDefault();
 
     const kmLimpo = Number(kmAbastecimento.toString().replace(/\D/g, ''));
+    const motoristaFinalId = isMotoristaLogado
+      ? (usuarioLogado?.id ?? (motoristaId || null))
+      : motoristaId || null;
 
     const dados = {
       veiculo_id: Number(veiculoId),
-      motorista_id: motoristaId ? Number(motoristaId) : null,
+      motorista_id: motoristaFinalId ? Number(motoristaFinalId) : null,
       data_abastecimento: dataAbastecimento,
       km_abastecimento: kmLimpo,
       litros: Number(litros.toString().replace(',', '.')),
@@ -1285,18 +1303,34 @@ export default function Abastecimentos() {
                 <label className="form-label" style={labelStyle}>
                   Motorista
                 </label>
-                <select
-                  className="input-control"
-                  value={motoristaId}
-                  onChange={(e) => setMotoristaId(e.target.value)}
-                >
-                  <option value="">Selecione (Opcional)</option>
-                  {motoristas.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nome}
-                    </option>
-                  ))}
-                </select>
+                {isMotoristaLogado && !editingId ? (
+                  <input
+                    className="input-control"
+                    type="text"
+                    value={usuarioLogado?.nome || 'Motorista logado'}
+                    readOnly
+                    disabled
+                    style={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                      color: '#e2e8f0',
+                      cursor: 'not-allowed',
+                      opacity: 0.9,
+                    }}
+                  />
+                ) : (
+                  <select
+                    className="input-control"
+                    value={motoristaId}
+                    onChange={(e) => setMotoristaId(e.target.value)}
+                  >
+                    <option value="">Selecione (Opcional)</option>
+                    {motoristas.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nome}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               {/* Data */}
@@ -1316,7 +1350,7 @@ export default function Abastecimentos() {
               {/* KM Atual */}
               <div className="form-group">
                 <label className="form-label" style={labelStyle}>
-                  KM Atual <span className="required-star">*</span>
+                  KM <span className="required-star">*</span>
                 </label>
                 <input
                   className="input-control"
@@ -1417,6 +1451,7 @@ export default function Abastecimentos() {
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar

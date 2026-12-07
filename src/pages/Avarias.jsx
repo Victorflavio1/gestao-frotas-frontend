@@ -57,6 +57,25 @@ const fieldLabelStyle = {
   color: '#cbd5e1',
 };
 
+const detailCardStyle = {
+  backgroundColor: 'rgba(30, 41, 59, 0.72)',
+  padding: '10px 12px',
+  borderRadius: '8px',
+  border: '1px solid rgba(148, 163, 184, 0.12)',
+};
+
+const detailCardLabelStyle = {
+  fontSize: '0.74rem',
+  color: '#94a3b8',
+  marginBottom: '3px',
+};
+
+const detailCardValueStyle = {
+  fontWeight: 600,
+  color: '#f8fafc',
+  fontSize: '0.9rem',
+};
+
 const formatarDataInput = (valor) => {
   if (!valor) return '';
   return String(valor).slice(0, 10);
@@ -369,10 +388,10 @@ export default function Avarias() {
 
   const temFiltroAtivo = Boolean(
     busca.trim() ||
-      filtroStatus !== 'TODOS' ||
-      filtroSeveridade !== 'TODAS' ||
-      dataInicio ||
-      dataFim,
+    filtroStatus !== 'TODOS' ||
+    filtroSeveridade !== 'TODAS' ||
+    dataInicio ||
+    dataFim,
   );
 
   const limparFiltros = () => {
@@ -706,6 +725,37 @@ export default function Avarias() {
     );
   };
 
+  const infoDetalhes = useMemo(() => {
+    if (!selectedAvaria) return null;
+    const { placa, marca, modelo } = extrairPlacaMarcaModelo(
+      selectedAvaria,
+      veiculos,
+    );
+    const veiculoResumo =
+      [
+        placa !== '-' ? placa : '',
+        marca !== '-' ? marca : '',
+        modelo !== '-' ? modelo : '',
+      ]
+        .filter(Boolean)
+        .join(' • ') || '-';
+
+    return {
+      veiculoResumo,
+      responsavel:
+        selectedAvaria.usuario_nome ||
+        selectedAvaria.motorista_nome ||
+        'Não informado',
+      dataOcorrencia: formatarDataPtBr(selectedAvaria.data_ocorrencia),
+      kmAtual:
+        selectedAvaria.km_atual !== null &&
+        selectedAvaria.km_atual !== undefined
+          ? `${Number(selectedAvaria.km_atual).toLocaleString('pt-BR')} km`
+          : '-',
+      descricao: selectedAvaria.descricao || '-',
+    };
+  }, [selectedAvaria, veiculos]);
+
   return (
     <>
       <style>{`
@@ -961,7 +1011,7 @@ export default function Avarias() {
               <th style={{ ...thStyle, textAlign: 'left' }}>DATA</th>
               <th style={{ ...thStyle, textAlign: 'left' }}>VEÍCULO</th>
               <th style={{ ...thStyle, textAlign: 'left' }}>RESPONSÁVEL</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>KM ATUAL</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>KM</th>
               <th style={{ ...thStyle, textAlign: 'center' }}>SEVERIDADE</th>
               <th style={{ ...thStyle, textAlign: 'center' }}>STATUS</th>
               <th style={{ ...thStyle, textAlign: 'left' }}>DESCRIÇÃO</th>
@@ -1138,10 +1188,7 @@ export default function Avarias() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>
-                <AlertTriangle size={22} style={{ marginRight: '8px' }} />
-                {editingId ? `Editar Avaria #${editingId}` : 'Registrar Avaria'}
-              </h2>
+              <h2>{editingId ? `Editar Avaria  ` : 'Registrar Avaria'}</h2>
               <button
                 type="button"
                 className="btn-close"
@@ -1232,7 +1279,7 @@ export default function Avarias() {
                   </div>
 
                   <div>
-                    <label style={fieldLabelStyle}>KM Atual</label>
+                    <label style={fieldLabelStyle}>KM da Ocorrência *</label>
                     <input
                       type="number"
                       className="input-control"
@@ -1303,6 +1350,7 @@ export default function Avarias() {
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
@@ -1317,18 +1365,36 @@ export default function Avarias() {
       )}
 
       {/* MODAL DE DETALHES */}
-      {selectedAvaria && showDetalhesModal && (
+      {selectedAvaria && showDetalhesModal && infoDetalhes && (
         <div
           className="modal-overlay"
           onClick={() => setShowDetalhesModal(false)}
         >
           <div
             className="modal-content"
-            style={{ maxWidth: '580px' }}
+            style={{
+              maxWidth: '640px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              backgroundColor: '#0f172a',
+              color: '#f8fafc',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h2>Detalhes da Avaria #{selectedAvaria.id}</h2>
+            <div
+              className="modal-header"
+              style={{
+                borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+                paddingBottom: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
+                  Detalhes da Avaria
+                </h2>
+              </div>
               <button
                 type="button"
                 className="btn-close"
@@ -1337,62 +1403,109 @@ export default function Avarias() {
                 <X size={20} />
               </button>
             </div>
+
             <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-                fontSize: '0.9rem',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
             >
+              {/* BLOCO 1: VEÍCULO E RESPONSÁVEL */}
               <div>
-                <strong>Veículo:</strong>{' '}
-                {extrairPlacaMarcaModelo(selectedAvaria, veiculos).placa} -{' '}
-                {extrairPlacaMarcaModelo(selectedAvaria, veiculos).modelo}
+                <div style={sectionTitleStyle}>Veículo e Responsável</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailCardLabelStyle}>Veículo</div>
+                    <div
+                      style={{
+                        ...detailCardValueStyle,
+                        color: '#60a5fa',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {infoDetalhes.veiculoResumo}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailCardLabelStyle}>Responsável</div>
+                    <div style={detailCardValueStyle}>
+                      {infoDetalhes.responsavel}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* BLOCO 2: OCORRÊNCIA E ESTADO */}
               <div>
-                <strong>Responsável:</strong>{' '}
-                {selectedAvaria.usuario_nome ||
-                  selectedAvaria.motorista_nome ||
-                  'Não informado'}
+                <div style={sectionTitleStyle}>Ocorrência e Estado</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailCardLabelStyle}>Data da Ocorrência</div>
+                    <div style={detailCardValueStyle}>
+                      {infoDetalhes.dataOcorrencia}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailCardLabelStyle}>KM Atual</div>
+                    <div
+                      style={{
+                        ...detailCardValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.kmAtual}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailCardLabelStyle}>Severidade</div>
+                    <div style={{ marginTop: '4px' }}>
+                      {renderSeveridadeBadge(selectedAvaria.severidade)}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailCardLabelStyle}>Status</div>
+                    <div style={{ marginTop: '4px' }}>
+                      {renderStatusBadge(selectedAvaria.status)}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* BLOCO 3: DESCRIÇÃO */}
               <div>
-                <strong>Data da Ocorrência:</strong>{' '}
-                {formatarDataPtBr(selectedAvaria.data_ocorrencia)}
-              </div>
-              <div>
-                <strong>KM Atual:</strong>{' '}
-                {selectedAvaria.km_atual !== null &&
-                selectedAvaria.km_atual !== undefined
-                  ? `${Number(selectedAvaria.km_atual).toLocaleString('pt-BR')} km`
-                  : '-'}
-              </div>
-              <div>
-                <strong>Severidade:</strong>{' '}
-                {formatarTextoLimpo(selectedAvaria.severidade)}
-              </div>
-              <div>
-                <strong>Status:</strong>{' '}
-                {formatarTextoLimpo(selectedAvaria.status)}
-              </div>
-              <div>
-                <strong>Descrição:</strong> {selectedAvaria.descricao || '-'}
+                <div style={sectionTitleStyle}>Descrição da Avaria</div>
+                <div
+                  style={{
+                    ...detailCardStyle,
+                    backgroundColor: 'rgba(30, 41, 59, 0.55)',
+                    lineHeight: 1.5,
+                    fontSize: '0.9rem',
+                    color: '#f8fafc',
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {infoDetalhes.descricao}
+                </div>
               </div>
             </div>
-            <div className="modal-actions" style={{ marginTop: '20px' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setShowDetalhesModal(false)}
-              >
-                Fechar
-              </button>
-            </div>
+
+            <div className="modal-actions" style={{ marginTop: '20px' }}></div>
           </div>
         </div>
       )}
     </>
   );
 }
-  
- 

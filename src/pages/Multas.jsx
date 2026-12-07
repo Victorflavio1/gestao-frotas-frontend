@@ -54,6 +54,25 @@ const fieldLabelStyle = {
   color: '#cbd5e1',
 };
 
+const detailCardStyle = {
+  backgroundColor: 'rgba(30, 41, 59, 0.72)',
+  padding: '10px 12px',
+  borderRadius: '8px',
+  border: '1px solid rgba(148, 163, 184, 0.12)',
+};
+
+const detailLabelStyle = {
+  fontSize: '0.74rem',
+  color: '#94a3b8',
+  marginBottom: '3px',
+};
+
+const detailValueStyle = {
+  fontWeight: 600,
+  color: '#f8fafc',
+  fontSize: '0.9rem',
+};
+
 const extrairDataIso = (valor) => {
   if (!valor) return '';
   const str = String(valor).trim();
@@ -62,6 +81,13 @@ const extrairDataIso = (valor) => {
   }
   const d = new Date(str);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+};
+
+const formatarDataPtBr = (valor) => {
+  const iso = extrairDataIso(valor);
+  if (!iso) return '-';
+  const [ano, mes, dia] = iso.split('-');
+  return `${dia}/${mes}/${ano}`;
 };
 
 export default function Multas() {
@@ -213,6 +239,91 @@ export default function Multas() {
       }
     }
   };
+
+  const renderStatusBadge = (statusValue) => {
+    const st = String(statusValue || 'PENDENTE')
+      .toUpperCase()
+      .trim();
+
+    if (st === 'PAGA') {
+      return (
+        <span
+          className="status-badge"
+          style={{
+            backgroundColor: 'rgba(34, 197, 94, 0.2)',
+            color: '#22c55e',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          <CheckCircle2 size={14} /> PAGA
+        </span>
+      );
+    }
+    if (st === 'RECURSO') {
+      return (
+        <span
+          className="status-badge"
+          style={{
+            backgroundColor: 'rgba(59, 130, 246, 0.2)',
+            color: '#3b82f6',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          <AlertTriangle size={14} /> RECURSO
+        </span>
+      );
+    }
+    return (
+      <span
+        className="status-badge"
+        style={{
+          backgroundColor: 'rgba(234, 179, 8, 0.2)',
+          color: '#eab308',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+        }}
+      >
+        <Clock size={14} /> PENDENTE
+      </span>
+    );
+  };
+
+  const infoDetalhes = useMemo(() => {
+    if (!selectedMulta) return null;
+    const placa = String(selectedMulta.veiculo_placa || '')
+      .trim()
+      .toUpperCase();
+    const modelo = String(selectedMulta.veiculo_modelo || '').trim();
+    const veiculoResumo = [placa, modelo].filter(Boolean).join(' - ') || '-';
+
+    const dataPt = formatarDataPtBr(selectedMulta.data_infracao);
+    const dataHoraTexto = selectedMulta.hora_infracao
+      ? `${dataPt} às ${selectedMulta.hora_infracao}`
+      : dataPt;
+
+    return {
+      veiculoResumo,
+      motorista: selectedMulta.motorista_nome || 'Não informado',
+      autoInfracao: selectedMulta.auto_infracao || '-',
+      dataHoraTexto,
+      local: selectedMulta.localizacao || '-',
+      valorFormatado: Number(selectedMulta.valor || 0).toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      }),
+      pontosTexto:
+        selectedMulta.pontos !== null && selectedMulta.pontos !== undefined
+          ? `${selectedMulta.pontos} pts`
+          : '-',
+      vencimentoTexto: formatarDataPtBr(selectedMulta.vencimento),
+      descricao: selectedMulta.descricao_infracao || '-',
+    };
+  }, [selectedMulta]);
 
   const multasFiltradas = useMemo(() => {
     const termo = busca.toLowerCase().trim();
@@ -597,48 +708,7 @@ export default function Multas() {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {m.status === 'PAGA' && (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(34, 197, 94, 0.2)',
-                            color: '#22c55e',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <CheckCircle2 size={14} /> PAGA
-                        </span>
-                      )}
-                      {m.status === 'PENDENTE' && (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(234, 179, 8, 0.2)',
-                            color: '#eab308',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <Clock size={14} /> PENDENTE
-                        </span>
-                      )}
-                      {m.status === 'RECURSO' && (
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                            color: '#3b82f6',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <AlertTriangle size={14} /> RECURSO
-                        </span>
-                      )}
+                      {renderStatusBadge(m.status)}
                     </td>
                     <td
                       data-label="Ações"
@@ -914,6 +984,7 @@ export default function Multas() {
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
@@ -928,18 +999,36 @@ export default function Multas() {
       )}
 
       {/* MODAL DE DETALHES */}
-      {selectedMulta && showDetalhesModal && (
+      {selectedMulta && showDetalhesModal && infoDetalhes && (
         <div
           className="modal-overlay"
           onClick={() => setShowDetalhesModal(false)}
         >
           <div
             className="modal-content"
-            style={{ maxWidth: '600px' }}
+            style={{
+              maxWidth: '680px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              backgroundColor: '#0f172a',
+              color: '#f8fafc',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h2>Detalhes da Multa #{selectedMulta.auto_infracao}</h2>
+            <div
+              className="modal-header"
+              style={{
+                borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+                paddingBottom: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
+                  Detalhes da Multa
+                </h2>
+              </div>
               <button
                 type="button"
                 className="btn-close"
@@ -948,65 +1037,145 @@ export default function Multas() {
                 <X size={20} />
               </button>
             </div>
+
             <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-                fontSize: '0.9rem',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
             >
+              {/* 1. IDENTIFICAÇÃO E RESPONSÁVEIS */}
               <div>
-                <strong>Veículo:</strong> {selectedMulta.veiculo_placa} -{' '}
-                {selectedMulta.veiculo_modelo}
+                <div style={sectionTitleStyle}>
+                  Identificação e Responsáveis
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ ...detailCardStyle, gridColumn: '1 / -1' }}>
+                    <div style={detailLabelStyle}>Veículo</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        color: '#60a5fa',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {infoDetalhes.veiculoResumo}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Motorista</div>
+                    <div style={detailValueStyle}>{infoDetalhes.motorista}</div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Auto de Infração</div>
+                    <div style={detailValueStyle}>
+                      {infoDetalhes.autoInfracao}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Status</div>
+                    <div style={{ marginTop: '4px' }}>
+                      {renderStatusBadge(selectedMulta.status)}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* 2. DATA, HORA E LOCAL */}
               <div>
-                <strong>Motorista:</strong>{' '}
-                {selectedMulta.motorista_nome || 'Não informado'}
+                <div style={sectionTitleStyle}>Data, Hora e Local</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Data / Hora</div>
+                    <div style={detailValueStyle}>
+                      {infoDetalhes.dataHoraTexto}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Local</div>
+                    <div style={detailValueStyle}>{infoDetalhes.local}</div>
+                  </div>
+                </div>
               </div>
+
+              {/* 3. VALORES, PONTUAÇÃO E VENCIMENTO */}
               <div>
-                <strong>Auto de Infração:</strong> {selectedMulta.auto_infracao}
+                <div style={sectionTitleStyle}>
+                  Valores, Pontuação e Vencimento
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Valor</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        color: '#f87171',
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.valorFormatado}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Pontos na CNH</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {infoDetalhes.pontosTexto}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Vencimento</div>
+                    <div style={detailValueStyle}>
+                      {infoDetalhes.vencimentoTexto}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* 4. DESCRIÇÃO */}
               <div>
-                <strong>Status:</strong> {selectedMulta.status}
-              </div>
-              <div>
-                <strong>Data/Hora:</strong>{' '}
-                {new Date(selectedMulta.data_infracao).toLocaleDateString(
-                  'pt-BR',
-                )}{' '}
-                {selectedMulta.hora_infracao
-                  ? `às ${selectedMulta.hora_infracao}`
-                  : ''}
-              </div>
-              <div>
-                <strong>Local:</strong> {selectedMulta.localizacao || '-'}
-              </div>
-              <div>
-                <strong>Valor:</strong>{' '}
-                <span style={{ color: '#f87171', fontWeight: 'bold' }}>
-                  {Number(selectedMulta.valor || 0).toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
-                </span>
-              </div>
-              <div>
-                <strong>Pontos na CNH:</strong> {selectedMulta.pontos} pts
-              </div>
-              <div>
-                <strong>Vencimento:</strong>{' '}
-                {selectedMulta.vencimento
-                  ? new Date(selectedMulta.vencimento).toLocaleDateString(
-                      'pt-BR',
-                    )
-                  : '-'}
-              </div>
-              <div>
-                <strong>Descrição:</strong>{' '}
-                {selectedMulta.descricao_infracao || '-'}
+                <div style={sectionTitleStyle}>Descrição</div>
+                <div
+                  style={{
+                    ...detailCardStyle,
+                    backgroundColor: 'rgba(30, 41, 59, 0.55)',
+                    lineHeight: 1.5,
+                    fontSize: '0.9rem',
+                    color: '#f8fafc',
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {infoDetalhes.descricao}
+                </div>
               </div>
             </div>
+
             <div className="modal-actions" style={{ marginTop: '20px' }}>
               <button
                 type="button"

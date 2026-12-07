@@ -14,7 +14,7 @@ import Avarias from './pages/Avarias';
 import Multas from './pages/Multas';
 import Pneus from './pages/Pneus';
 import Documentos from './pages/Documentos';
-import CriarUsuario from './pages/CriarUsuario';
+import Usuario from './pages/Usuarios';
 import Relatorios from './pages/Relatorios';
 
 const TODOS_PERFIS = ['MOTORISTA', 'GESTOR', 'ADMIN'];
@@ -140,7 +140,7 @@ export default function App() {
           element={
             <ProtectedRoute niveisPermitidos={GESTAO_PERFIS}>
               <Layout>
-                <CriarUsuario />
+                <Usuario />
               </Layout>
             </ProtectedRoute>
           }

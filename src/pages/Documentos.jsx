@@ -1124,10 +1124,7 @@ export default function Documentos() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>
-                <FileText size={22} style={{ marginRight: '8px' }} />
-                {editingId ? 'Editar Documento' : 'Novo Documento'}
-              </h2>
+              <h2>{editingId ? 'Editar Documento' : 'Novo Documento'}</h2>
               <button
                 type="button"
                 className="btn-close"
@@ -1331,6 +1328,7 @@ export default function Documentos() {
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar

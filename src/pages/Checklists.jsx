@@ -71,11 +71,52 @@ const ITENS_INSPECAO = [
   { key: 'parabrisa_limpadores', label: 'Para-brisa / Limpadores' },
 ];
 
-const OPCOES_ITEM = ['OK', 'BOM', 'REGULAR', 'RUIM', 'AUSENTE', 'N/A', 'N_A'];
+const CATEGORIAS_INSPECAO = [
+  {
+    titulo: 'Documentação e Equipamentos de Segurança',
+    chaves: [
+      'cartao_combustivel',
+      'documento_crlv',
+      'triangulo',
+      'chave_roda',
+      'macaco',
+      'extintor',
+      'tacografos_faixas',
+    ],
+  },
+  {
+    titulo: 'Mecânica e Fluidos',
+    chaves: [
+      'nivel_oleo',
+      'liquido_arrefecimento',
+      'sistema_freio',
+      'suspensao_transmissao',
+      'hidraulico_munck',
+    ],
+  },
+  {
+    titulo: 'Pneus',
+    chaves: ['pneu_dd', 'pneu_de', 'pneu_td', 'pneu_te', 'estepe'],
+  },
+  {
+    titulo: 'Elétrica e Visibilidade',
+    chaves: ['eletrica_farois', 'parabrisa_limpadores'],
+  },
+];
+
+const OPCOES_ITEM = ['OK', 'REGULAR', 'RUIM', 'AUSENTE', 'N/A'];
+
+const lerUsuarioStorage = () => {
+  try {
+    return JSON.parse(localStorage.getItem('usuario') || '{}') || {};
+  } catch {
+    return {};
+  }
+};
 
 const obterNivelAcesso = () => {
   try {
-    const usuario = JSON.parse(localStorage.getItem('usuario') || '{}') || {};
+    const usuario = lerUsuarioStorage();
     const bruto =
       localStorage.getItem('nivel_acesso') ||
       localStorage.getItem('nivel') ||
@@ -97,6 +138,39 @@ const formatarTextoLimpo = (valor) => {
   if (valor == null || valor === '') return '-';
   const texto = String(valor).trim().replace(/_/g, ' ');
   return texto || '-';
+};
+
+const obterEstiloBadgeItem = (valor) => {
+  const statusRaw = String(valor || '')
+    .toUpperCase()
+    .trim();
+
+  if (statusRaw === 'OK' || statusRaw === 'BOM') {
+    return {
+      cor: '#4ade80',
+      bg: 'rgba(74, 222, 128, 0.12)',
+      border: 'rgba(74, 222, 128, 0.25)',
+    };
+  }
+  if (statusRaw === 'REGULAR') {
+    return {
+      cor: '#facc15',
+      bg: 'rgba(250, 204, 21, 0.14)',
+      border: 'rgba(250, 204, 21, 0.28)',
+    };
+  }
+  if (statusRaw === 'RUIM' || statusRaw === 'AUSENTE') {
+    return {
+      cor: '#f87171',
+      bg: 'rgba(248, 113, 113, 0.15)',
+      border: 'rgba(248, 113, 113, 0.3)',
+    };
+  }
+  return {
+    cor: '#94a3b8',
+    bg: 'rgba(148, 163, 184, 0.12)',
+    border: 'rgba(148, 163, 184, 0.22)',
+  };
 };
 
 const extrairDataIso = (item) => {
@@ -212,12 +286,12 @@ const obterMotorista = (item) =>
       '-',
   ).trim();
 
-const criarEstadoInicialForm = () => ({
+const criarEstadoInicialForm = (motoristaPadrao = '') => ({
   tipo_checklist: 'ABERTURA',
   veiculo_id: '',
-  motorista_id: '',
+  motorista_id: motoristaPadrao ? String(motoristaPadrao) : '',
   km_atual: '',
-  nivel_combustivel: '',
+  nivel_combustivel: '100',
   cartao_combustivel: 'OK',
   documento_crlv: 'OK',
   triangulo: 'OK',
@@ -241,6 +315,7 @@ const criarEstadoInicialForm = () => ({
 });
 
 export default function Checklists() {
+  const usuarioAtual = useMemo(() => lerUsuarioStorage(), []);
   const nivelAcesso = useMemo(() => obterNivelAcesso(), []);
   const ehGestao =
     nivelAcesso === 'GESTOR' ||
@@ -252,11 +327,19 @@ export default function Checklists() {
 
   const [checklists, setChecklists] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
+  const [motoristasLista, setMotoristasLista] = useState([]);
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
   const [filtroPlaca, setFiltroPlaca] = useState('');
   const [filtroMotorista, setFiltroMotorista] = useState('');
   const [carregando, setCarregando] = useState(false);
+
+  // Modal de Novo Checklist
+  const [showModalNovo, setShowModalNovo] = useState(false);
+  const [formNovo, setFormNovo] = useState(() =>
+    criarEstadoInicialForm(usuarioAtual?.id),
+  );
+  const [salvandoNovo, setSalvandoNovo] = useState(false);
 
   // Modal de Visualização
   const [checklistVisualizando, setChecklistVisualizando] = useState(null);
@@ -264,21 +347,43 @@ export default function Checklists() {
   // Modal de Edição
   const [showModalEdicao, setShowModalEdicao] = useState(false);
   const [checklistEditando, setChecklistEditando] = useState(null);
-  const [formEdicao, setFormEdicao] = useState(criarEstadoInicialForm);
+  const [formEdicao, setFormEdicao] = useState(() =>
+    criarEstadoInicialForm(usuarioAtual?.id),
+  );
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
   const carregarChecklists = async () => {
     setCarregando(true);
     try {
-      const [resChecklists, listaVeic] = await Promise.all([
+      const requisicoes = [
         api.get('/api/checklists'),
         getVeiculos().catch(() => []),
-      ]);
+      ];
+
+      if (ehGestao) {
+        requisicoes.push(
+          api
+            .get('/api/usuarios')
+            .then((res) =>
+              Array.isArray(res.data)
+                ? res.data
+                : res.data?.usuarios || res.data?.dados || [],
+            )
+            .catch(() => []),
+        );
+      }
+
+      const [resChecklists, listaVeic, listaUsuarios = []] =
+        await Promise.all(requisicoes);
       const lista = Array.isArray(resChecklists.data)
         ? resChecklists.data
         : resChecklists.data?.checklists || resChecklists.data?.dados || [];
+
       setChecklists(lista);
       setVeiculos(Array.isArray(listaVeic) ? listaVeic : []);
+      if (ehGestao) {
+        setMotoristasLista(Array.isArray(listaUsuarios) ? listaUsuarios : []);
+      }
     } catch (err) {
       console.error('Erro ao carregar checklists:', err);
     } finally {
@@ -288,7 +393,27 @@ export default function Checklists() {
 
   useEffect(() => {
     carregarChecklists();
-  }, []);
+  }, [ehGestao]);
+
+  const resumoVisualizacao = useMemo(() => {
+    if (!checklistVisualizando) {
+      return { ok: 0, regular: 0, critico: 0, na: 0 };
+    }
+
+    return ITENS_INSPECAO.reduce(
+      (acc, { key }) => {
+        const st = String(checklistVisualizando[key] || '')
+          .toUpperCase()
+          .trim();
+        if (st === 'OK' || st === 'BOM') acc.ok += 1;
+        else if (st === 'REGULAR') acc.regular += 1;
+        else if (st === 'RUIM' || st === 'AUSENTE') acc.critico += 1;
+        else acc.na += 1;
+        return acc;
+      },
+      { ok: 0, regular: 0, critico: 0, na: 0 },
+    );
+  }, [checklistVisualizando]);
 
   const opcoesPlacas = useMemo(() => {
     const setPlacas = new Set();
@@ -339,6 +464,69 @@ export default function Checklists() {
     dataInicio || dataFim || filtroPlaca || filtroMotorista,
   );
 
+  const handleAbrirNovoChecklist = () => {
+    setFormNovo(criarEstadoInicialForm(usuarioAtual?.id));
+    setShowModalNovo(true);
+  };
+
+  const handleFecharNovoChecklist = () => {
+    setShowModalNovo(false);
+    setSalvandoNovo(false);
+  };
+
+  const handleCampoNovoChange = (campo, valor) => {
+    setFormNovo((prev) => {
+      const atualizado = { ...prev, [campo]: valor };
+      if (campo === 'veiculo_id' && valor) {
+        const veicSel = veiculos.find((v) => String(v.id) === String(valor));
+        if (veicSel && veicSel.km_atual != null && !prev.km_atual) {
+          atualizado.km_atual = String(veicSel.km_atual);
+        }
+      }
+      return atualizado;
+    });
+  };
+
+  const handleSalvarNovoChecklist = async (e) => {
+    e.preventDefault();
+    if (!formNovo.veiculo_id) {
+      alert('Selecione um veículo.');
+      return;
+    }
+
+    setSalvandoNovo(true);
+    try {
+      const payload = {
+        ...formNovo,
+        veiculo_id: Number(formNovo.veiculo_id),
+        motorista_id: ehGestao
+          ? formNovo.motorista_id
+            ? Number(formNovo.motorista_id)
+            : usuarioAtual?.id || null
+          : usuarioAtual?.id || null,
+        km_atual: formNovo.km_atual !== '' ? Number(formNovo.km_atual) : 0,
+        nivel_combustivel:
+          formNovo.nivel_combustivel !== ''
+            ? `${String(formNovo.nivel_combustivel).replace(/%/g, '').trim()}%`
+            : '100%',
+        observacoes: formNovo.observacoes.trim() || null,
+      };
+
+      await api.post('/api/checklists', payload);
+      alert('Checklist registrado com sucesso!');
+      handleFecharNovoChecklist();
+      carregarChecklists();
+    } catch (err) {
+      alert(
+        err.response?.data?.erro ||
+          err.response?.data?.mensagem ||
+          'Erro ao salvar checklist.',
+      );
+    } finally {
+      setSalvandoNovo(false);
+    }
+  };
+
   const handleAbrirVisualizacao = async (item) => {
     setChecklistVisualizando(item);
     try {
@@ -355,7 +543,7 @@ export default function Checklists() {
   const handleAbrirEdicao = (item) => {
     if (!podeEditar) return;
 
-    const base = criarEstadoInicialForm();
+    const base = criarEstadoInicialForm(usuarioAtual?.id);
     const kmBruto = item.km_atual ?? item.km;
     const combBruto = item.nivel_combustivel ?? item.combustivel;
 
@@ -693,13 +881,9 @@ export default function Checklists() {
           gap: 12px;
         }
 
-       .checklists-table-wrap {
-         width: 100%;
-         overflow-x: auto;
-}
-
-
-         
+        .checklists-table-wrap {
+          width: 100%;
+          overflow-x: auto;
         }
       `}</style>
 
@@ -759,9 +943,7 @@ export default function Checklists() {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => {
-              /* abre o modal ou rota de novo checklist */
-            }}
+            onClick={handleAbrirNovoChecklist}
           >
             <Plus size={18} /> Novo Checklist
           </button>
@@ -1057,6 +1239,186 @@ export default function Checklists() {
         </table>
       </div>
 
+      {/* MODAL DE NOVO CHECKLIST */}
+      {showModalNovo && (
+        <div className="modal-overlay" onClick={handleFecharNovoChecklist}>
+          <div
+            className="modal-content"
+            style={{ maxWidth: '780px', maxHeight: '90vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>Novo Checklist</h2>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={handleFecharNovoChecklist}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarNovoChecklist} className="form-grid">
+              <div style={sectionTitleStyle}>Dados Gerais</div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Tipo de Checklist *
+                </label>
+                <select
+                  className="input-control"
+                  value={formNovo.tipo_checklist}
+                  onChange={(e) =>
+                    handleCampoNovoChange('tipo_checklist', e.target.value)
+                  }
+                  required
+                >
+                  <option value="ABERTURA">ABERTURA</option>
+                  <option value="FECHAMENTO">FECHAMENTO</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Veículo *
+                </label>
+                <select
+                  className="input-control"
+                  value={formNovo.veiculo_id}
+                  onChange={(e) =>
+                    handleCampoNovoChange('veiculo_id', e.target.value)
+                  }
+                  required
+                >
+                  <option value="">Selecione o veículo</option>
+                  {veiculos.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.placa} - {v.modelo}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {ehGestao && (
+                <div className="form-group">
+                  <label className="form-label" style={labelStyle}>
+                    Motorista
+                  </label>
+                  <select
+                    className="input-control"
+                    value={formNovo.motorista_id}
+                    onChange={(e) =>
+                      handleCampoNovoChange('motorista_id', e.target.value)
+                    }
+                  >
+                    <option value="">
+                      {usuarioAtual?.nome
+                        ? `${usuarioAtual.nome} (Atual)`
+                        : 'Selecione o motorista'}
+                    </option>
+                    {motoristasLista.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nome} ({u.nivel_acesso || 'USUARIO'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  KM Atual *
+                </label>
+                <input
+                  type="number"
+                  className="input-control"
+                  value={formNovo.km_atual}
+                  onChange={(e) =>
+                    handleCampoNovoChange('km_atual', e.target.value)
+                  }
+                  placeholder="Ex: 56500"
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={labelStyle}>
+                  Nível de Combustível (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  className="input-control"
+                  value={formNovo.nivel_combustivel}
+                  onChange={(e) =>
+                    handleCampoNovoChange('nivel_combustivel', e.target.value)
+                  }
+                  placeholder="Ex: 75"
+                />
+              </div>
+
+              <div style={sectionTitleStyle}>Itens de Inspeção</div>
+
+              {ITENS_INSPECAO.map(({ key, label }) => (
+                <div key={key} className="form-group">
+                  <label className="form-label" style={labelStyle}>
+                    {label}
+                  </label>
+                  <select
+                    className="input-control"
+                    value={formNovo[key]}
+                    onChange={(e) => handleCampoNovoChange(key, e.target.value)}
+                  >
+                    {OPCOES_ITEM.map((opcao) => (
+                      <option key={opcao} value={opcao}>
+                        {opcao}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+
+              <div style={sectionTitleStyle}>Observações</div>
+
+              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="form-label" style={labelStyle}>
+                  Observações
+                </label>
+                <textarea
+                  rows={3}
+                  className="input-control"
+                  value={formNovo.observacoes}
+                  onChange={(e) =>
+                    handleCampoNovoChange('observacoes', e.target.value)
+                  }
+                  placeholder="Observações do checklist..."
+                  style={{ resize: 'vertical' }}
+                />
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleFecharNovoChecklist}
+                  disabled={salvandoNovo}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={salvandoNovo}
+                >
+                  {salvandoNovo ? 'Salvando...' : 'Salvar Checklist'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* MODAL DE VISUALIZAÇÃO */}
       {checklistVisualizando && (
         <div
@@ -1065,14 +1427,30 @@ export default function Checklists() {
         >
           <div
             className="modal-content"
-            style={{ maxWidth: '760px', maxHeight: '90vh', overflowY: 'auto' }}
+            style={{
+              maxWidth: '840px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              backgroundColor: '#0f172a',
+              color: '#f8fafc',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h2>
-                Detalhes do Checklist #{checklistVisualizando.id} —{' '}
-                {extrairPlacaMarcaModelo(checklistVisualizando, veiculos).placa}
-              </h2>
+            <div
+              className="modal-header"
+              style={{
+                borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+                paddingBottom: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.2rem' }}>
+                  Detalhes do Checklist{' '}
+                </h2>
+                <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}></span>
+              </div>
               <button
                 type="button"
                 className="btn-close"
@@ -1082,96 +1460,240 @@ export default function Checklists() {
               </button>
             </div>
 
+            {/* RESUMO GERAL */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                gap: '12px',
-                fontSize: '0.9rem',
-                marginBottom: '16px',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+                gap: '10px',
+                marginBottom: '12px',
               }}
             >
-              <div>
-                <strong>Tipo:</strong>{' '}
-                {formatarTextoLimpo(
-                  checklistVisualizando.tipo ||
-                    checklistVisualizando.tipo_checklist,
-                ).toUpperCase()}
-              </div>
-              <div>
-                <strong>Data / Hora:</strong>{' '}
-                {formatarDataHora(checklistVisualizando)}
-              </div>
-              <div>
-                <strong>Motorista:</strong>{' '}
-                {obterMotorista(checklistVisualizando)}
-              </div>
-              <div>
-                <strong>KM:</strong>{' '}
-                {(checklistVisualizando.km ?? checklistVisualizando.km_atual) !=
-                null
-                  ? `${Number(
-                      checklistVisualizando.km ??
-                        checklistVisualizando.km_atual,
-                    ).toLocaleString('pt-BR')} km`
-                  : '-'}
-              </div>
-              <div>
-                <strong>Combustível:</strong>{' '}
-                {formatarCombustivel(
-                  checklistVisualizando.combustivel ??
-                    checklistVisualizando.nivel_combustivel,
-                )}
-              </div>
-            </div>
-
-            <div style={sectionTitleStyle}>Itens de Inspeção</div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '8px 14px',
-                fontSize: '0.875rem',
-                marginTop: '10px',
-                marginBottom: '16px',
-              }}
-            >
-              {ITENS_INSPECAO.map(({ key, label }) => (
-                <div
-                  key={key}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    backgroundColor: 'rgba(30, 41, 59, 0.7)',
-                    borderRadius: '6px',
-                  }}
-                >
-                  <span>{label}:</span>
-                  <strong>
-                    {formatarTextoLimpo(checklistVisualizando[key])}
-                  </strong>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ fontSize: '0.9rem' }}>
-              <strong>Observações:</strong>{' '}
-              {formatarTextoLimpo(
-                checklistVisualizando.observacoes ||
-                  checklistVisualizando.observacao,
-              )}
-            </div>
-
-            <div className="modal-actions" style={{ marginTop: '20px' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setChecklistVisualizando(null)}
+              <div
+                style={{
+                  backgroundColor: 'rgba(30, 41, 59, 0.75)',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(148, 163, 184, 0.12)',
+                }}
               >
-                Fechar
-              </button>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                  Tipo
+                </div>
+                <div style={{ fontWeight: 700, marginTop: '2px' }}>
+                  {formatarTextoLimpo(
+                    checklistVisualizando.tipo ||
+                      checklistVisualizando.tipo_checklist,
+                  ).toUpperCase()}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  backgroundColor: 'rgba(30, 41, 59, 0.75)',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(148, 163, 184, 0.12)',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                  Motorista
+                </div>
+                <div style={{ fontWeight: 700, marginTop: '2px' }}>
+                  {obterMotorista(checklistVisualizando)}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  backgroundColor: 'rgba(30, 41, 59, 0.75)',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(148, 163, 184, 0.12)',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                  KM Registrado
+                </div>
+                <div style={{ fontWeight: 700, marginTop: '2px' }}>
+                  {(checklistVisualizando.km ??
+                    checklistVisualizando.km_atual) != null
+                    ? `${Number(
+                        checklistVisualizando.km ??
+                          checklistVisualizando.km_atual,
+                      ).toLocaleString('pt-BR')} km`
+                    : '-'}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  backgroundColor: 'rgba(30, 41, 59, 0.75)',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(148, 163, 184, 0.12)',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                  Combustível
+                </div>
+                <div style={{ fontWeight: 700, marginTop: '2px' }}>
+                  {formatarCombustivel(
+                    checklistVisualizando.combustivel ??
+                      checklistVisualizando.nivel_combustivel,
+                  )}
+                </div>
+              </div>
             </div>
+
+            {/* CONTAGEM DE ITENS POR CONDIÇÃO */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px',
+                marginBottom: '20px',
+              }}
+            >
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  color: '#4ade80',
+                  backgroundColor: 'rgba(74, 222, 128, 0.12)',
+                  border: '1px solid rgba(74, 222, 128, 0.24)',
+                }}
+              >
+                OK: {resumoVisualizacao.ok}
+              </span>
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  color: '#facc15',
+                  backgroundColor: 'rgba(250, 204, 21, 0.14)',
+                  border: '1px solid rgba(250, 204, 21, 0.28)',
+                }}
+              >
+                REGULAR: {resumoVisualizacao.regular}
+              </span>
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  color: '#f87171',
+                  backgroundColor: 'rgba(248, 113, 113, 0.15)',
+                  border: '1px solid rgba(248, 113, 113, 0.3)',
+                }}
+              >
+                RUIM / AUSENTE: {resumoVisualizacao.critico}
+              </span>
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  color: '#94a3b8',
+                  backgroundColor: 'rgba(148, 163, 184, 0.12)',
+                  border: '1px solid rgba(148, 163, 184, 0.22)',
+                }}
+              >
+                N/A: {resumoVisualizacao.na}
+              </span>
+            </div>
+
+            {/* ITENS AGRUPADOS POR CATEGORIA */}
+            {CATEGORIAS_INSPECAO.map((grupo) => {
+              const itensGrupo = ITENS_INSPECAO.filter((i) =>
+                grupo.chaves.includes(i.key),
+              );
+
+              return (
+                <div key={grupo.titulo} style={{ marginBottom: '18px' }}>
+                  <div style={sectionTitleStyle}>{grupo.titulo}</div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns:
+                        'repeat(auto-fit, minmax(240px, 1fr))',
+                      gap: '8px 12px',
+                      marginTop: '10px',
+                    }}
+                  >
+                    {itensGrupo.map(({ key, label }) => {
+                      const statusLimpo = formatarTextoLimpo(
+                        checklistVisualizando[key],
+                      );
+                      const badge = obterEstiloBadgeItem(
+                        checklistVisualizando[key],
+                      );
+
+                      return (
+                        <div
+                          key={key}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            padding: '8px 12px',
+                            backgroundColor: 'rgba(30, 41, 59, 0.65)',
+                            border: '1px solid rgba(148, 163, 184, 0.12)',
+                            borderRadius: '8px',
+                            fontSize: '0.85rem',
+                          }}
+                        >
+                          <span style={{ color: '#e2e8f0' }}>{label}</span>
+                          <span
+                            style={{
+                              padding: '2px 9px',
+                              borderRadius: '999px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              color: badge.cor,
+                              backgroundColor: badge.bg,
+                              border: `1px solid ${badge.border}`,
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {statusLimpo}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* OBSERVAÇÕES */}
+            <div
+              style={{
+                backgroundColor: 'rgba(30, 41, 59, 0.55)',
+                border: '1px solid rgba(148, 163, 184, 0.14)',
+                borderRadius: '8px',
+                padding: '12px 14px',
+                fontSize: '0.88rem',
+              }}
+            >
+              <strong style={{ color: '#cbd5e1' }}>Observações:</strong>{' '}
+              <span style={{ color: '#f8fafc' }}>
+                {formatarTextoLimpo(
+                  checklistVisualizando.observacoes ||
+                    checklistVisualizando.observacao,
+                )}
+              </span>
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: '20px' }}></div>
           </div>
         </div>
       )}
@@ -1185,10 +1707,7 @@ export default function Checklists() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>
-                Editar Checklist #{checklistEditando.id} —{' '}
-                {extrairPlacaMarcaModelo(checklistEditando, veiculos).placa}
-              </h2>
+              <h2>Editar Checklist</h2>
               <button
                 type="button"
                 className="btn-close"

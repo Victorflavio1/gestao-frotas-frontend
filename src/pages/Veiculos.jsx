@@ -52,6 +52,25 @@ const labelStyle = {
   fontSize: '0.875rem',
 };
 
+const detailCardStyle = {
+  backgroundColor: 'rgba(30, 41, 59, 0.72)',
+  padding: '10px 12px',
+  borderRadius: '8px',
+  border: '1px solid rgba(148, 163, 184, 0.12)',
+};
+
+const detailLabelStyle = {
+  fontSize: '0.74rem',
+  color: '#94a3b8',
+  marginBottom: '3px',
+};
+
+const detailValueStyle = {
+  fontWeight: 600,
+  color: '#f8fafc',
+  fontSize: '0.9rem',
+};
+
 const obterNivelAcesso = () => {
   try {
     const usuario = JSON.parse(localStorage.getItem('usuario') || '{}') || {};
@@ -532,6 +551,11 @@ export default function Veiculos() {
     );
   };
 
+  const crlvVisualizandoAtrasado = Boolean(
+    veiculoVisualizando?.ano_crlv &&
+    Number(veiculoVisualizando.ano_crlv) < anoAtual,
+  );
+
   return (
     <>
       <div className="page-header" style={{ marginBottom: '16px' }}>
@@ -897,11 +921,31 @@ export default function Veiculos() {
         >
           <div
             className="modal-content"
-            style={{ maxWidth: '640px', position: 'relative', zIndex: 10000 }}
+            style={{
+              maxWidth: '760px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              position: 'relative',
+              zIndex: 10000,
+              backgroundColor: '#0f172a',
+              color: '#f8fafc',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h2>Detalhes do Veículo — {veiculoVisualizando.placa}</h2>
+            <div
+              className="modal-header"
+              style={{
+                borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+                paddingBottom: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
+                  Detalhes do Veículo
+                </h2>
+              </div>
               <button
                 type="button"
                 className="btn-close"
@@ -912,71 +956,177 @@ export default function Veiculos() {
             </div>
 
             <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '12px',
-                fontSize: '0.9rem',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
             >
+              {/* 1. IDENTIFICAÇÃO */}
               <div>
-                <strong>Placa:</strong> {veiculoVisualizando.placa || '-'}
+                <div style={sectionTitleStyle}>Identificação</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                    gap: '08px',
+                    marginTop: '08px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Placa</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        color: '#60a5fa',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {veiculoVisualizando.placa || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Numeração</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.numeracao || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Marca</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.marca || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Modelo</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.modelo || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Ano de Fabricação</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.ano || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Cor</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.cor || '-'}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* 2. OPERAÇÃO E COMBUSTÍVEL */}
               <div>
-                <strong>Numeração:</strong>{' '}
-                {veiculoVisualizando.numeracao || '-'}
+                <div style={sectionTitleStyle}>Operação e Combustível</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                    gap: '08px',
+                    marginTop: '08px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Status</div>
+                    <div style={{ marginTop: '4px' }}>
+                      {renderStatusBadge(veiculoVisualizando.status)}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Tipo de Veículo</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.tipo_veiculo || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Combustível</div>
+                    <div style={detailValueStyle}>
+                      {veiculoVisualizando.tipo_combustivel || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>KM Atual</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {Number(veiculoVisualizando.km_atual || 0).toLocaleString(
+                        'pt-BR',
+                      )}{' '}
+                      km
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* 3. DOCUMENTAÇÃO E CHASSI */}
               <div>
-                <strong>Marca:</strong> {veiculoVisualizando.marca || '-'}
-              </div>
-              <div>
-                <strong>Modelo:</strong> {veiculoVisualizando.modelo || '-'}
-              </div>
-              <div>
-                <strong>Ano de Fabricação:</strong>{' '}
-                {veiculoVisualizando.ano || '-'}
-              </div>
-              <div>
-                <strong>Cor:</strong> {veiculoVisualizando.cor || '-'}
-              </div>
-              <div>
-                <strong>Tipo de Veículo:</strong>{' '}
-                {veiculoVisualizando.tipo_veiculo || '-'}
-              </div>
-              <div>
-                <strong>Combustível:</strong>{' '}
-                {veiculoVisualizando.tipo_combustivel || '-'}
-              </div>
-              <div>
-                <strong>Status:</strong>{' '}
-                {formatarStatusLabel(veiculoVisualizando.status)}
-              </div>
-              <div>
-                <strong>KM Atual:</strong>{' '}
-                {Number(veiculoVisualizando.km_atual || 0).toLocaleString(
-                  'pt-BR',
-                )}{' '}
-                km
-              </div>
-              <div>
-                <strong>Ano CRLV:</strong> {veiculoVisualizando.ano_crlv || '-'}
-              </div>
-              <div>
-                <strong>Renavam:</strong> {veiculoVisualizando.renavam || '-'}
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <strong>Chassi:</strong> {veiculoVisualizando.chassi || '-'}
+                <div style={sectionTitleStyle}>Documentação e Chassi</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                    gap: '08px',
+                    marginTop: '08px',
+                  }}
+                >
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Ano CRLV</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        color: crlvVisualizandoAtrasado ? '#f87171' : '#f8fafc',
+                      }}
+                    >
+                      {veiculoVisualizando.ano_crlv || '-'}
+                    </div>
+                  </div>
+
+                  <div style={detailCardStyle}>
+                    <div style={detailLabelStyle}>Renavam</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {veiculoVisualizando.renavam || '-'}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      ...detailCardStyle,
+                      gridColumn: '1 / -1',
+                    }}
+                  >
+                    <div style={detailLabelStyle}>Chassi</div>
+                    <div
+                      style={{
+                        ...detailValueStyle,
+                        fontFamily: 'monospace',
+                        letterSpacing: '0.03em',
+                        wordBreak: 'break-all',
+                      }}
+                    >
+                      {veiculoVisualizando.chassi || '-'}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
             <div className="modal-actions" style={{ marginTop: '20px' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setVeiculoVisualizando(null)}
-              >
-                Fechar
-              </button>
+               
             </div>
           </div>
         </div>
@@ -1184,6 +1334,7 @@ export default function Veiculos() {
                 <button
                   type="button"
                   className="btn-secondary"
+                  style={{ backgroundColor: '#ef4444', color: '#fff' }}
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
@@ -1199,4 +1350,3 @@ export default function Veiculos() {
     </>
   );
 }
- 

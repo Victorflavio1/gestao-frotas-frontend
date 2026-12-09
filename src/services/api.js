@@ -1,7 +1,14 @@
 import axios from 'axios';
 
+const rawBaseUrl =
+  import.meta.env.VITE_API_URL ||
+  process.env.REACT_APP_API_URL ||
+  'http://localhost:3000';
+
+const baseURL = rawBaseUrl.replace(/\/+$/, '');
+
 const api = axios.create({
-  baseURL: 'http://localhost:3000', // Ajuste para a porta do seu servidor Node.js
+  baseURL,
 });
 
 // Interceptor para injetar o token de autenticação no cabeçalho das requisições

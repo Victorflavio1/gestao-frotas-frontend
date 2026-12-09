@@ -476,8 +476,8 @@ export default function Login() {
                   lineHeight: 1.4,
                 }}
               >
-                Como este ambiente académico não envia e-mails, confirme o seu
-                e-mail e o seu CPF cadastrado para definir uma nova senha.
+                Confirme o seu e-mail e o seu CPF cadastrado para definir uma
+                nova senha.
               </p>
 
               {resetMensagem && (
@@ -618,8 +618,8 @@ export default function Login() {
                       padding: '9px 14px',
                       borderRadius: '6px',
                       border: '1px solid #cbd5e1',
-                      backgroundColor: '#f1f5f9',
-                      color: '#334155',
+                      backgroundColor: '#da1818',
+                      color: '#ffff',
                       fontWeight: 600,
                       cursor: 'pointer',
                     }}

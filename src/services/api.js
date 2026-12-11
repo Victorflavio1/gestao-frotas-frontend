@@ -8,7 +8,8 @@ const rawBaseUrl =
 export const baseURL = rawBaseUrl.replace(/\/+$/, '');
 
 const api = axios.create({
- baseURL,
+  baseURL,
+});
 
 // Interceptor para injetar o token de autenticação no cabeçalho das requisições
 api.interceptors.request.use(

@@ -5,11 +5,10 @@ const rawBaseUrl =
   process.env.REACT_APP_API_URL ||
   'http://localhost:3000';
 
-const baseURL = rawBaseUrl.replace(/\/+$/, '');
+export const baseURL = rawBaseUrl.replace(/\/+$/, '');
 
 const api = axios.create({
-  baseURL,
-});
+ baseURL,
 
 // Interceptor para injetar o token de autenticação no cabeçalho das requisições
 api.interceptors.request.use(

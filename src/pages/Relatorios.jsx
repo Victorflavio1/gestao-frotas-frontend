@@ -21,8 +21,8 @@ import autoTable from 'jspdf-autotable';
 
 const getCellStyle = (isConsolidado) => ({
   verticalAlign: 'middle',
-  padding: isConsolidado ? '10px 8px' : '12px 14px',
-  fontSize: isConsolidado ? '0.84rem' : '0.9rem',
+  padding: isConsolidado ? '10px 8px' : '11px 10px',
+  fontSize: isConsolidado ? '0.84rem' : '0.88rem',
 });
 
 const TIPOS_RELATORIO = [
@@ -77,18 +77,11 @@ const extrairPlacaMarcaModelo = (row, veiculosLista = []) => {
   const veicMatch = veiculosLista.find(
     (v) =>
       (row.veiculo_id && String(v.id) === String(row.veiculo_id)) ||
-      (placaDireta &&
-        String(v.placa || '')
-          .trim()
-          .toUpperCase() === placaDireta),
+      (placaDireta && String(v.placa || '').trim().toUpperCase() === placaDireta),
   );
 
   const placa =
-    placaDireta ||
-    String(veicMatch?.placa || '')
-      .trim()
-      .toUpperCase() ||
-    '-';
+    placaDireta || String(veicMatch?.placa || '').trim().toUpperCase() || '-';
 
   let marca = String(
     row.marca || row.veiculo_marca || veicMatch?.marca || '',
@@ -371,6 +364,7 @@ export default function Relatorios() {
         {
           header: 'DESCRIÇÃO',
           align: 'left',
+          quebraTexto: true,
           accessor: (r) => r.descricao || '-',
         },
       ];
@@ -422,6 +416,7 @@ export default function Relatorios() {
       {
         header: 'DESCRIÇÃO',
         align: 'left',
+        quebraTexto: true,
         accessor: (r) => r.descricao || '-',
       },
     ];
@@ -630,8 +625,7 @@ export default function Relatorios() {
 
           if (data.section === 'body') {
             data.cell.styles.halign = col.align || 'left';
-            const isTotalRow =
-              temAlgumaSoma && data.row.index === totalRowIndex;
+            const isTotalRow = temAlgumaSoma && data.row.index === totalRowIndex;
 
             if (isTotalRow) {
               data.cell.styles.fontStyle = 'bold';
@@ -724,9 +718,15 @@ export default function Relatorios() {
           min-width: 0;
         }
 
-        .relatorio-table--consolidado {
+        .relatorio-table {
           width: 100%;
+          max-width: 100%;
           table-layout: auto;
+        }
+
+        .relatorio-table th,
+        .relatorio-table td {
+          box-sizing: border-box;
         }
 
         .relatorio-table--consolidado th {
@@ -1029,7 +1029,11 @@ export default function Relatorios() {
           flexWrap: 'wrap',
         }}
       >
-        <button type="button" className="btn-secondary" onClick={limparFiltros}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={limparFiltros}
+        >
           <RotateCcw size={16} /> Limpar
         </button>
         <button
@@ -1045,14 +1049,19 @@ export default function Relatorios() {
       {/* TABELA */}
       <div className="table-container relatorio-table-wrapper">
         <table
-          className={`custom-table ${isConsolidado ? 'relatorio-table--consolidado' : ''}`}
+          className={`custom-table relatorio-table ${isConsolidado ? 'relatorio-table--consolidado' : ''}`}
         >
           <thead>
             <tr>
               {colunas.map((col) => (
                 <th
                   key={col.header}
-                  style={{ ...cellStyle, textAlign: col.align || 'left' }}
+                  style={{
+                    ...cellStyle,
+                    textAlign: col.align || 'left',
+                    whiteSpace: col.quebraTexto ? 'normal' : 'nowrap',
+                    minWidth: col.quebraTexto ? '180px' : undefined,
+                  }}
                 >
                   {col.header}
                 </th>
@@ -1070,8 +1079,14 @@ export default function Relatorios() {
                       style={{
                         ...cellStyle,
                         textAlign: col.align || 'left',
-                        whiteSpace:
-                          col.align === 'right' ? 'nowrap' : undefined,
+                        whiteSpace: col.quebraTexto
+                          ? 'normal'
+                          : col.align === 'right' || col.align === 'center'
+                            ? 'nowrap'
+                            : undefined,
+                        overflowWrap: col.quebraTexto ? 'anywhere' : undefined,
+                        wordBreak: col.quebraTexto ? 'break-word' : undefined,
+                        minWidth: col.quebraTexto ? '180px' : undefined,
                         fontVariantNumeric:
                           col.align === 'right' ? 'tabular-nums' : undefined,
                         fontWeight: col.destaquePlaca
@@ -1120,7 +1135,11 @@ export default function Relatorios() {
                       paddingTop: isConsolidado ? '12px' : '14px',
                       paddingBottom: isConsolidado ? '12px' : '14px',
                       textAlign: col.align || 'left',
-                      whiteSpace: col.align === 'right' ? 'nowrap' : undefined,
+                      whiteSpace: col.quebraTexto
+                        ? 'normal'
+                        : col.align === 'right'
+                          ? 'nowrap'
+                          : undefined,
                       fontVariantNumeric:
                         col.align === 'right' ? 'tabular-nums' : undefined,
                       color: '#f9fafb',

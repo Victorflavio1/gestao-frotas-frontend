@@ -41,6 +41,9 @@ const cardStyle = {
   padding: '20px',
   borderRadius: '8px',
   border: '1px solid rgba(255, 255, 255, 0.08)',
+  boxSizing: 'border-box',
+  minWidth: 0,
+  maxWidth: '100%',
 };
 
 const thStyle = {
@@ -363,6 +366,51 @@ export default function Dashboard() {
 
   return (
     <>
+      <style>{`
+        .dashboard-kpis-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 20px;
+          margin-bottom: 24px;
+          width: 100%;
+          min-width: 0;
+        }
+
+        .dashboard-charts-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 20px;
+          margin-bottom: 24px;
+          width: 100%;
+          min-width: 0;
+        }
+
+        .dashboard-chart-box {
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
+        }
+
+        @media (max-width: 900px) {
+          .dashboard-charts-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 16px;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .dashboard-kpis-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 14px;
+          }
+
+          .dashboard-card {
+            padding: 14px !important;
+          }
+        }
+      `}</style>
+
       <div className="page-header" style={{ marginBottom: '16px' }}>
         <h1
           className="page-title"
@@ -379,14 +427,7 @@ export default function Dashboard() {
       </div>
 
       {/* CARDS DE KPIS */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '20px',
-          marginBottom: '24px',
-        }}
-      >
+      <div className="dashboard-kpis-grid">
         <Card
           title="Veículos Ativos"
           value={`${kpis.veiculosAtivos} / ${kpis.totalVeiculos}`}
@@ -410,6 +451,7 @@ export default function Dashboard() {
         />
 
         <div
+          className="dashboard-card"
           style={{
             ...cardStyle,
             display: 'flex',
@@ -418,7 +460,7 @@ export default function Dashboard() {
             gap: '12px',
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <p
               style={{
                 color: 'var(--text-muted)',
@@ -460,16 +502,9 @@ export default function Dashboard() {
       </div>
 
       {/* SEÇÃO DE GRÁFICOS */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
-          gap: '20px',
-          marginBottom: '24px',
-        }}
-      >
+      <div className="dashboard-charts-grid">
         {/* GRÁFICO 1: TOP 5 GASTOS */}
-        <div style={cardStyle}>
+        <div className="dashboard-card" style={cardStyle}>
           <div
             style={{
               display: 'flex',
@@ -497,26 +532,31 @@ export default function Dashboard() {
               )}
           </div>
 
-          <div style={{ width: '100%', height: 280 }}>
+          <div className="dashboard-chart-box" style={{ height: 280 }}>
             {dadosGastosPorVeiculo.length > 0 ? (
-              <ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={dadosGastosPorVeiculo}
-                  margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="rgba(255,255,255,0.08)"
                   />
-                  <XAxis dataKey="placa" stroke="#94a3b8" />
+                  <XAxis
+                    dataKey="placa"
+                    stroke="#94a3b8"
+                    tick={{ fontSize: 12 }}
+                  />
                   <YAxis
                     stroke="#94a3b8"
+                    tick={{ fontSize: 11 }}
                     tickFormatter={(val) =>
                       `R$ ${Number(val || 0).toLocaleString('pt-BR', {
                         maximumFractionDigits: 0,
                       })}`
                     }
-                    width={78}
+                    width={68}
                   />
                   <Tooltip
                     formatter={(val) => [formatarMoeda(val), 'Gasto Total']}
@@ -529,12 +569,13 @@ export default function Dashboard() {
                       borderColor: '#334155',
                       color: '#fff',
                       borderRadius: '8px',
+                      maxWidth: '240px',
                     }}
                   />
                   <Bar
                     dataKey="total"
                     fill="#3b82f6"
-                    maxBarSize={68}
+                    maxBarSize={56}
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
@@ -556,7 +597,7 @@ export default function Dashboard() {
         </div>
 
         {/* GRÁFICO 2: POR COMBUSTÍVEL */}
-        <div style={cardStyle}>
+        <div className="dashboard-card" style={cardStyle}>
           <h3
             style={{
               fontSize: '16px',
@@ -570,8 +611,8 @@ export default function Dashboard() {
 
           {dadosCombustivel.length > 0 ? (
             <>
-              <div style={{ width: '100%', height: 215 }}>
-                <ResponsiveContainer>
+              <div className="dashboard-chart-box" style={{ height: 215 }}>
+                <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
                       data={dadosCombustivel}
@@ -579,7 +620,7 @@ export default function Dashboard() {
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      outerRadius={76}
+                      outerRadius={72}
                       labelLine={false}
                       label={({ percentual }) =>
                         percentual >= 8 ? `${percentual.toFixed(0)}%` : ''
@@ -617,7 +658,7 @@ export default function Dashboard() {
                   display: 'flex',
                   flexWrap: 'wrap',
                   justifyContent: 'center',
-                  gap: '12px 20px',
+                  gap: '10px 16px',
                   marginTop: '6px',
                 }}
               >
@@ -627,8 +668,8 @@ export default function Dashboard() {
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '8px',
-                      fontSize: '12.5px',
+                      gap: '6px',
+                      fontSize: '12px',
                       color: '#e2e8f0',
                     }}
                   >
@@ -672,7 +713,7 @@ export default function Dashboard() {
       </div>
 
       {/* ALERTAS DE DOCUMENTOS PRÓXIMOS DO VENCIMENTO (ATÉ 45 DIAS) E VENCIDOS */}
-      <div style={{ ...cardStyle, marginBottom: '24px' }}>
+      <div className="dashboard-card" style={{ ...cardStyle, marginBottom: '24px' }}>
         <div
           style={{
             display: 'flex',
@@ -849,7 +890,7 @@ export default function Dashboard() {
       </div>
 
       {/* ALERTAS DE MANUTENÇÃO PREVENTIVA (SOMENTE NO DASHBOARD: KM OU DATA) */}
-      <div style={{ ...cardStyle, marginBottom: '24px' }}>
+      <div className="dashboard-card" style={{ ...cardStyle, marginBottom: '24px' }}>
         <div
           style={{
             display: 'flex',
@@ -1048,13 +1089,16 @@ export default function Dashboard() {
 
       {/* Alertas de Limite de KM dos Pneus Vinculados */}
       <div
-        className="card"
+        className="card dashboard-card"
         style={{
           backgroundColor: '#1e293b',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           borderRadius: '12px',
           padding: '20px',
           marginBottom: '24px',
+          boxSizing: 'border-box',
+          minWidth: 0,
+          maxWidth: '100%',
         }}
       >
         <div
@@ -1211,7 +1255,7 @@ export default function Dashboard() {
       </div>
 
       {/* TABELA DE PRÓXIMAS MANUTENÇÕES / ALERTAS */}
-      <div style={cardStyle}>
+      <div className="dashboard-card" style={cardStyle}>
         <h3
           style={{
             fontSize: '16px',
@@ -1357,6 +1401,7 @@ export default function Dashboard() {
 
 const Card = ({ title, value, subtitle, icon }) => (
   <div
+    className="dashboard-card"
     style={{
       ...cardStyle,
       display: 'flex',
@@ -1365,7 +1410,7 @@ const Card = ({ title, value, subtitle, icon }) => (
       gap: '12px',
     }}
   >
-    <div>
+    <div style={{ minWidth: 0 }}>
       <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
         {title}
       </p>
@@ -1385,4 +1430,3 @@ const Card = ({ title, value, subtitle, icon }) => (
     <div style={{ flexShrink: 0 }}>{icon}</div>
   </div>
 );
- 

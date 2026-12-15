@@ -19,15 +19,11 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-const thStyle = {
+const getCellStyle = (isConsolidado) => ({
   verticalAlign: 'middle',
-  padding: '12px 16px',
-};
-
-const tdStyle = {
-  verticalAlign: 'middle',
-  padding: '12px 16px',
-};
+  padding: isConsolidado ? '10px 8px' : '12px 14px',
+  fontSize: isConsolidado ? '0.84rem' : '0.9rem',
+});
 
 const TIPOS_RELATORIO = [
   { value: 'consolidado', label: 'Consolidado por Veículo' },
@@ -81,10 +77,18 @@ const extrairPlacaMarcaModelo = (row, veiculosLista = []) => {
   const veicMatch = veiculosLista.find(
     (v) =>
       (row.veiculo_id && String(v.id) === String(row.veiculo_id)) ||
-      (placaDireta && String(v.placa || '').trim().toUpperCase() === placaDireta),
+      (placaDireta &&
+        String(v.placa || '')
+          .trim()
+          .toUpperCase() === placaDireta),
   );
 
-  const placa = placaDireta || String(veicMatch?.placa || '').trim().toUpperCase() || '-';
+  const placa =
+    placaDireta ||
+    String(veicMatch?.placa || '')
+      .trim()
+      .toUpperCase() ||
+    '-';
 
   let marca = String(
     row.marca || row.veiculo_marca || veicMatch?.marca || '',
@@ -122,7 +126,9 @@ const extrairPlacaMarcaModelo = (row, veiculosLista = []) => {
 
 const formatarResumoVeiculo = (row, veiculosLista = []) => {
   const { placa, marca, modelo } = extrairPlacaMarcaModelo(row, veiculosLista);
-  const detalhes = [marca, modelo].filter((item) => item && item !== '-').join(' / ');
+  const detalhes = [marca, modelo]
+    .filter((item) => item && item !== '-')
+    .join(' / ');
   return detalhes ? `${placa} (${detalhes})` : placa;
 };
 
@@ -139,6 +145,9 @@ export default function Relatorios() {
   const [usuarios, setUsuarios] = useState([]);
   const [dados, setDados] = useState([]);
   const [carregando, setCarregando] = useState(false);
+
+  const isConsolidado = tipo === 'consolidado';
+  const cellStyle = useMemo(() => getCellStyle(isConsolidado), [isConsolidado]);
 
   useEffect(() => {
     Promise.all([
@@ -221,14 +230,14 @@ export default function Relatorios() {
           accessor: (r) => `${formatarNumero(r.litros, 2)} L`,
         },
         {
-          header: 'ABASTECIMENTOS',
+          header: 'ABASTEC.',
           align: 'right',
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.custo_abastecimento || 0),
           accessor: (r) => formatarMoeda(r.custo_abastecimento),
         },
         {
-          header: 'MANUTENÇÕES',
+          header: 'MANUT.',
           align: 'right',
           tipoSoma: 'moeda',
           rawValue: (r) => Number(r.custo_manutencao || 0),
@@ -242,7 +251,7 @@ export default function Relatorios() {
           accessor: (r) => formatarMoeda(r.custo_multas),
         },
         {
-          header: 'AVARIAS ABERTAS',
+          header: 'AVARIAS',
           align: 'right',
           tipoSoma: 'inteiro',
           rawValue: (r) => Number(r.avarias_abertas ?? 0),
@@ -549,7 +558,6 @@ export default function Relatorios() {
       const headerStartX = textX > 14 ? textX : 14;
       const subtituloFiltros = montarSubtituloFiltros(false);
 
-      // Tons de cinza no cabeçalho, tabela e rodapé
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(17);
       doc.setTextColor(31, 41, 55);
@@ -622,7 +630,8 @@ export default function Relatorios() {
 
           if (data.section === 'body') {
             data.cell.styles.halign = col.align || 'left';
-            const isTotalRow = temAlgumaSoma && data.row.index === totalRowIndex;
+            const isTotalRow =
+              temAlgumaSoma && data.row.index === totalRowIndex;
 
             if (isTotalRow) {
               data.cell.styles.fontStyle = 'bold';
@@ -707,6 +716,24 @@ export default function Relatorios() {
           padding-right: 8px;
           font-size: 0.82rem;
           min-width: 0;
+        }
+
+        .relatorio-table-wrapper {
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+        }
+
+        .relatorio-table--consolidado {
+          width: 100%;
+          table-layout: auto;
+        }
+
+        .relatorio-table--consolidado th {
+          white-space: normal;
+          line-height: 1.2;
+          font-size: 0.75rem;
+          letter-spacing: 0.03em;
         }
 
         @media (max-width: 1280px) {
@@ -1002,11 +1029,7 @@ export default function Relatorios() {
           flexWrap: 'wrap',
         }}
       >
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={limparFiltros}
-        >
+        <button type="button" className="btn-secondary" onClick={limparFiltros}>
           <RotateCcw size={16} /> Limpar
         </button>
         <button
@@ -1020,14 +1043,16 @@ export default function Relatorios() {
       </div>
 
       {/* TABELA */}
-      <div className="table-container">
-        <table className="custom-table">
+      <div className="table-container relatorio-table-wrapper">
+        <table
+          className={`custom-table ${isConsolidado ? 'relatorio-table--consolidado' : ''}`}
+        >
           <thead>
             <tr>
               {colunas.map((col) => (
                 <th
                   key={col.header}
-                  style={{ ...thStyle, textAlign: col.align || 'left' }}
+                  style={{ ...cellStyle, textAlign: col.align || 'left' }}
                 >
                   {col.header}
                 </th>
@@ -1043,9 +1068,10 @@ export default function Relatorios() {
                       key={col.header}
                       data-label={col.header}
                       style={{
-                        ...tdStyle,
+                        ...cellStyle,
                         textAlign: col.align || 'left',
-                        whiteSpace: col.align === 'right' ? 'nowrap' : undefined,
+                        whiteSpace:
+                          col.align === 'right' ? 'nowrap' : undefined,
                         fontVariantNumeric:
                           col.align === 'right' ? 'tabular-nums' : undefined,
                         fontWeight: col.destaquePlaca
@@ -1065,7 +1091,7 @@ export default function Relatorios() {
               <tr>
                 <td
                   colSpan={colunas.length}
-                  style={{ ...tdStyle, textAlign: 'center', padding: '24px' }}
+                  style={{ ...cellStyle, textAlign: 'center', padding: '24px' }}
                 >
                   {carregando
                     ? 'Carregando dados do relatório...'
@@ -1090,15 +1116,15 @@ export default function Relatorios() {
                     key={col.header}
                     data-label={col.header}
                     style={{
-                      ...tdStyle,
-                      paddingTop: '14px',
-                      paddingBottom: '14px',
+                      ...cellStyle,
+                      paddingTop: isConsolidado ? '12px' : '14px',
+                      paddingBottom: isConsolidado ? '12px' : '14px',
                       textAlign: col.align || 'left',
                       whiteSpace: col.align === 'right' ? 'nowrap' : undefined,
                       fontVariantNumeric:
                         col.align === 'right' ? 'tabular-nums' : undefined,
                       color: '#f9fafb',
-                      fontSize: '0.92rem',
+                      fontSize: isConsolidado ? '0.84rem' : '0.92rem',
                       letterSpacing: idx === 0 ? '0.04em' : undefined,
                     }}
                   >

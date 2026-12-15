@@ -436,7 +436,7 @@ export default function Login() {
               margin: '20px 0 0',
             }}
           >
-            Ou contacte o administrador em caso de dúvidas.
+            Ou contate o administrador em caso de dúvidas.
           </p>
         </div>
 

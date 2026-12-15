@@ -10,6 +10,15 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 
+const formatarCPF = (valor = '') => {
+  const digitos = String(valor).replace(/\D/g, '').slice(0, 11);
+
+  return digitos
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+};
+
 export default function Login() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -186,19 +195,19 @@ export default function Login() {
         }
 
         .login-logo-box {
-         display: flex;
+          display: flex;
           justify-content: center;
           align-items: center;
           margin-bottom: 8px;
-}
+        }
 
-.login-logo-box img {
-  max-width: 250px;
-  max-height: 155px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-}
+        .login-logo-box img {
+          max-width: 250px;
+          max-height: 155px;
+          width: auto;
+          height: auto;
+          object-fit: contain;
+        }
 
         .login-input-wrapper {
           position: relative;
@@ -557,8 +566,10 @@ export default function Login() {
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={14}
                     value={resetCpf}
-                    onChange={(e) => setResetCpf(e.target.value)}
+                    onChange={(e) => setResetCpf(formatarCPF(e.target.value))}
                     required
                     placeholder="Ex: 119.073.866-02"
                     style={{
